@@ -6,7 +6,7 @@ from __future__ import annotations
 import logging
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field, fields
-from typing import TYPE_CHECKING, Any, Self
+from typing import TYPE_CHECKING, Any, Self, override
 
 import numpy as np
 
@@ -127,6 +127,7 @@ class InMemoryHistory[T](History[T]):
         return self.ts.size
 
     @property
+    @override
     def stateinfo(self) -> StateInfo:
         return StateInfo(self.storage.shape[1:], self.storage.dtype)
 
@@ -135,12 +136,15 @@ class InMemoryHistory[T](History[T]):
         """The current time instance stored in the history."""
         return float(self.ts[self.filled - 1])
 
+    @override
     def __bool__(self) -> bool:
         return self.filled > 0
 
+    @override
     def __len__(self) -> int:
         return self.filled
 
+    @override
     def clear(self) -> None:
         object.__setattr__(self, "filled", 0)
 
@@ -162,6 +166,7 @@ class InMemoryHistory[T](History[T]):
         )
         object.__setattr__(self, "ts", np.resize(self.ts, (new_size,)))
 
+    @override
     def append(self, t: float, y: Array) -> None:
         k = self.filled
         if k == self.capacity - 1:
@@ -218,6 +223,7 @@ class ProductIntegrationState(State):
 class ProductIntegrationHistory(InMemoryHistory[ProductIntegrationState]):
     """A history for Product Integration methods with variable time step."""
 
+    @override
     def __getitem__(self, k: int) -> ProductIntegrationState:
         if k <= -1:
             k = self.filled + k

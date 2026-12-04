@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, NamedTuple
+from typing import TYPE_CHECKING, Any, NamedTuple, override
 
 import numpy as np
 
@@ -48,6 +48,7 @@ class ProductIntegrationMethod[D: FractionalOperator, F: StateFunction](
     In general, these methods support a variable time step.
     """
 
+    @override
     def make_default_history(self) -> ProductIntegrationHistory:
         nsteps = self.control.nsteps
         return ProductIntegrationHistory.empty_like(

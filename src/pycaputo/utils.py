@@ -9,7 +9,7 @@ import pathlib
 import time
 from contextlib import contextmanager
 from dataclasses import dataclass, field, is_dataclass
-from typing import TYPE_CHECKING, Any, Concatenate, Literal, NamedTuple
+from typing import TYPE_CHECKING, Any, Concatenate, Literal, NamedTuple, override
 
 import numpy as np
 
@@ -37,7 +37,7 @@ BOOLEAN_STATES = {
 
 def get_environ_bool(name: str) -> bool:
     value = os.environ.get(name)
-    return BOOLEAN_STATES.get(value.lower(), False) if value else False
+    return BOOLEAN_STATES.get(value.lower(), False) if value is not None else False
 
 
 # }}}
@@ -189,6 +189,7 @@ class EOCRecorder:
         r = np.amax(np.array([error for _, error in self.history]))
         return float(r)
 
+    @override
     def __str__(self) -> str:
         return stringify_eoc(self)
 
@@ -349,7 +350,7 @@ def visualize_eoc(
                 else:
                     olabel = rf"$\mathcal{{O}}({hname}^{{{order:g}}})$"
 
-            if olabel:
+            if isinstance(olabel, str):
                 line.set_label(olabel)
 
         # }}}
@@ -367,7 +368,7 @@ def visualize_eoc(
         if ylabel:
             ax.set_ylabel(ylabel)
 
-        if enable_legend and (len(eocs) > 1 or (line and olabel)):
+        if enable_legend and (len(eocs) > 1 or (line and isinstance(olabel, str))):
             ax.legend()
 
 
@@ -424,13 +425,13 @@ def check_usetex(*, s: bool) -> bool:
 
         import shutil
 
-        if not shutil.which("tex"):
+        if shutil.which("tex") is None:
             return False
 
-        if not shutil.which("dvipng"):
+        if shutil.which("dvipng") is None:
             return False
 
-        if not shutil.which("gs"):  # ruff:ignore[needless-bool]
+        if shutil.which("gs") is None:  # ruff:ignore[needless-bool]
             return False
 
         return True
@@ -634,7 +635,8 @@ def savefig(
     fig.savefig(
         filename,
         bbox_extra_artists=tuple(bbox_extra_artists),
-        bbox_inches="tight",
+        bbox_inches=bbox_inches,
+        pad_inches=pad_inches,
         **kwargs,
     )
 
@@ -683,6 +685,7 @@ class TimingResult:
             std=np.std(rs, ddof=1),
         )
 
+    @override
     def __str__(self) -> str:
         return f"{self.mean:.5f}s ± {self.std:.3f}"
 
@@ -752,6 +755,7 @@ class TicTocTimer:
 
         return self.t_wall
 
+    @override
     def __str__(self) -> str:
         # NOTE: this matches how MATLAB shows the time from `toc`.
         return f"Elapsed time is {self.t_wall:.5f} seconds."
@@ -817,6 +821,7 @@ class BlockTimer:
         self.t_wall = time.perf_counter() - self.t_wall_start
         self.t_proc = time.process_time() - self.t_proc_start
 
+    @override
     def __str__(self) -> str:
         import datetime
 

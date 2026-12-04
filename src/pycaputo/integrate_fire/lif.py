@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, NamedTuple, overload
+from typing import TYPE_CHECKING, NamedTuple, overload, override
 
 import numpy as np
 
@@ -119,6 +119,7 @@ class LIFDim(NamedTuple):
     v_reset: float
     """Reset potential :math:`V_r` (in millivolts: *mV*)."""
 
+    @override
     def __str__(self) -> str:
         from pycaputo.utils import dc_stringify
 
@@ -208,6 +209,7 @@ class LIF(NamedTuple):
         result = _find_first_spike_time(self, V0=V0)
         return np.array([result])
 
+    @override
     def __str__(self) -> str:
         from pycaputo.utils import dc_stringify
 
@@ -249,14 +251,17 @@ class LIFModel(IntegrateFireModel):
                     f"Invalid parameter type: '{type(self.param).__name__}'"
                 )
 
+    @override
     def source(self, t: float, y: Array) -> Array:
         """Evaluate right-hand side of the LIF model."""
         return self.param.current - (y - self.param.e_leak)
 
+    @override
     def source_jac(self, t: float, y: Array) -> Array:
         """Evaluate the Jacobian of the right-hand side of the LIF model."""
         return np.full_like(y, -1.0)
 
+    @override
     def spiked(self, t: float, y: Array) -> float:
         """Compute a delta from the peak threshold :math:`V_{peak}`.
 
@@ -267,6 +272,7 @@ class LIFModel(IntegrateFireModel):
         (V,) = y
         return float(V - self.param.v_peak)
 
+    @override
     def reset(self, t: float, y: Array) -> Array:
         """Evaluate the reset values for the LIF model.
 
@@ -293,6 +299,7 @@ class CaputoLeakyIntegrateFireL1Method(IntegrateFireMethod[LIFModel]):
     The model is described by :class:`LIFModel` with parameters :class:`LIF`.
     """
 
+    @override
     def solve(self, t: float, y0: Array, c: Array, r: Array) -> Array:
         r"""Solve the implicit equation for the LIF model.
 

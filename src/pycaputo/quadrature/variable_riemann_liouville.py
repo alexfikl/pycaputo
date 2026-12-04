@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
-from typing import Any, overload
+from typing import Any, overload, override
 
 import numpy as np
 
@@ -68,6 +68,7 @@ class ExponentialRectangular(VariableOrderMethod):
                 raise ValueError(f"Safety factor not in (0, 1): {self.safety_factor}")
 
     @property
+    @override
     def d(self) -> VariableExponentialCaputoDerivative:
         return self.dd
 

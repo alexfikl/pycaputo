@@ -7,6 +7,7 @@ import logging
 import math
 from abc import abstractmethod
 from dataclasses import dataclass
+from typing import override
 
 import numpy as np
 from array_api_compat import array_namespace
@@ -47,6 +48,7 @@ class CaputoMethod(DerivativeMethod):
                 raise ValueError(f"Negative orders are not supported: {self.alpha}")
 
     @property
+    @override
     def d(self) -> CaputoDerivative:
         return CaputoDerivative(self.alpha)
 
@@ -855,6 +857,7 @@ class YuanAgrawal(DiffusiveCaputoMethod):
         alphabar = 2 * self.alpha - 2 * self.d.n + 1
         return float(0.75 * self.quad_order ** (alphabar - 1))
 
+    @override
     def nodes_and_weights(self) -> tuple[Array, Array]:
         from scipy.special import roots_genlaguerre
 
@@ -925,12 +928,14 @@ class Diethelm(YuanAgrawal):
     """
 
     @property
+    @override
     def _qtol(self) -> float:
         # FIXME: in this case, the error should be spectral, so it's not clear what
         # to use here. This seems to work well for the test case
         alphabar = 2 * self.alpha - 2 * self.d.n + 1
         return float(0.75 * self.quad_order ** (alphabar - 3))
 
+    @override
     def nodes_and_weights(self) -> tuple[Array, Array]:
         from scipy.special import roots_jacobi
 
@@ -972,12 +977,14 @@ class BirkSong(YuanAgrawal):
     """
 
     @property
+    @override
     def _qtol(self) -> float:
         # FIXME: in this case, the error should be spectral, so it's not clear what
         # to use here. This seems to work well for the test case
         alphabar = 2 * self.alpha - 2 * self.d.n + 1
         return float(0.75 * self.quad_order ** (alphabar - 3))
 
+    @override
     def nodes_and_weights(self) -> tuple[Array, Array]:
         from scipy.special import roots_jacobi
 

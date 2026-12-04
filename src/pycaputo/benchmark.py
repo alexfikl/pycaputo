@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, override
 
 log = logging.getLogger(__name__)
 
@@ -26,6 +26,7 @@ class BenchmarkMachine:
     arch: str
     """The architecture of the CPU."""
 
+    @override
     def __str__(self) -> str:
         return (
             f"System: {self.system}\n"
@@ -89,6 +90,7 @@ class BenchmarkResult:
     q3: float
     """Third quartile (mainly used for plotting)."""
 
+    @override
     def __str__(self) -> str:
         return f"{self.name}: {self.mean:.4f} ± {self.stddev:.4f} (seconds)"
 

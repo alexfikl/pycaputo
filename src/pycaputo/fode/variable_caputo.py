@@ -6,7 +6,7 @@ from __future__ import annotations
 import logging
 from dataclasses import dataclass
 from functools import cached_property
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, override
 
 import numpy as np
 import numpy.linalg as la
@@ -79,9 +79,11 @@ class Relaxation(Function):
 
         return np.array([mpmath.invertlaplace(y_laplace_transform, t, method="talbot")])
 
+    @override
     def source(self, t: float, y: Array) -> Array:
         return -self.omega * y
 
+    @override
     def source_jac(self, t: float, y: Array) -> Array:
         return np.array(-self.omega)
 
@@ -112,13 +114,16 @@ class VariableExponentialBackwardEuler[F: StateFunction](
                 raise TypeError(f"Only 'FixedController' is supported: {self.control}")
 
     @property
+    @override
     def order(self) -> float:
         return 1.0
 
     @cached_property
+    @override
     def derivative_order(self) -> tuple[float, ...]:
         return tuple([max(d.alpha) for d in self.ds])
 
+    @override
     def make_default_history(self) -> ProductIntegrationHistory:
         nsteps = self.control.nsteps
         return ProductIntegrationHistory.empty_like(

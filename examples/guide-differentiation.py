@@ -9,7 +9,7 @@ The definition is given by registering a new method using ``diff.register``.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, override
 
 import numpy as np
 
@@ -36,10 +36,12 @@ class RiemannLiouvilleDerivativeMethod(DerivativeMethod):
     alpha: float
 
     @property
+    @override
     def name(self) -> str:
         return "RLdiff"
 
     @property
+    @override
     def d(self) -> RiemannLiouvilleDerivative:
         return RiemannLiouvilleDerivative(self.alpha, side=Side.Left)
         # [class-definition-end]

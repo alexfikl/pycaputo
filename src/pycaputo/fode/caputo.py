@@ -8,7 +8,7 @@ import math
 from dataclasses import dataclass
 from functools import cached_property
 from math import ceil
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, override
 
 import numpy as np
 import numpy.linalg as la
@@ -88,6 +88,7 @@ class CaputoProductIntegrationMethod[F: StateFunction](
                 raise TypeError(f"Expected 'CaputoDerivative' operators: {self.ds}")
 
     @cached_property
+    @override
     def derivative_order(self) -> tuple[float, ...]:
         return tuple([d.alpha for d in self.ds])
 
@@ -168,6 +169,7 @@ class ForwardEuler[F: StateFunction](CaputoProductIntegrationMethod[F]):
     """The first-order forward Euler discretization of the Caputo derivative."""
 
     @property
+    @override
     def order(self) -> float:
         return 1.0
 
@@ -235,6 +237,7 @@ class BackwardEuler[F: StateFunction](CaputoImplicitProductIntegrationMethod[F])
     """The first-order backward Euler discretization of the Caputo derivative."""
 
     @property
+    @override
     def order(self) -> float:
         return 1.0
 
@@ -301,6 +304,7 @@ class WeightedEuler[F: StateFunction](CaputoImplicitProductIntegrationMethod[F])
                 )
 
     @property
+    @override
     def order(self) -> float:
         return (
             (1.0 + self.smallest_derivative_order)
@@ -377,6 +381,7 @@ class Trapezoidal[F: StateFunction](CaputoImplicitProductIntegrationMethod[F]):
     """
 
     @property
+    @override
     def order(self) -> float:
         return 2.0
 
@@ -478,6 +483,7 @@ class ExplicitTrapezoidal[F: StateFunction](CaputoProductIntegrationMethod[F]):
     """
 
     @property
+    @override
     def order(self) -> float:
         return 1.0 + self.smallest_derivative_order
 
@@ -571,6 +577,7 @@ class CaputoPredictorCorrectorMethod[F: StateFunction](
                 )
 
     @property
+    @override
     def order(self) -> float:
         return 1.0 + self.smallest_derivative_order
 
@@ -763,6 +770,7 @@ class L1[F: StateFunction](CaputoImplicitProductIntegrationMethod[F]):
     """
 
     @property
+    @override
     def order(self) -> float:
         return 2.0 - self.largest_derivative_order
 

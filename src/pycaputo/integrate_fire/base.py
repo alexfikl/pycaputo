@@ -7,7 +7,7 @@ import logging
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from functools import cached_property
-from typing import TYPE_CHECKING, Any, NamedTuple
+from typing import TYPE_CHECKING, Any, NamedTuple, override
 
 import numpy as np
 from scipy.special import gamma
@@ -169,6 +169,7 @@ class IntegrateFireMethod[F: IntegrateFireModel](
                 raise ValueError(f"Expected 'alpha' in (0, 1): {self.derivative_order}")
 
     @cached_property
+    @override
     def derivative_order(self) -> tuple[float, ...]:
         return tuple([d.alpha for d in self.ds])
 
@@ -177,6 +178,7 @@ class IntegrateFireMethod[F: IntegrateFireModel](
         return np.array([d.alpha for d in self.ds])
 
     @property
+    @override
     def order(self) -> float:
         return 1.0
 
@@ -190,6 +192,7 @@ class IntegrateFireMethod[F: IntegrateFireModel](
         """
         raise NotImplementedError(type(self).__name__)
 
+    @override
     def make_default_history(self) -> ProductIntegrationHistory:
         # NOTE: all IntegrateFireMethod classes store a `(yn^-, yn^+)` for the
         # values to the left and right of a discontinuity (i.e. spike).

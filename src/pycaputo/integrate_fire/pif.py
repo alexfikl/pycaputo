@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
-from typing import NamedTuple, overload
+from typing import NamedTuple, overload, override
 
 import numpy as np
 
@@ -67,6 +67,7 @@ class PIFDim(NamedTuple):
     v_reset: float
     """Reset potential :math:`V_r` (in millivolts: *mV*)."""
 
+    @override
     def __str__(self) -> str:
         from pycaputo.utils import dc_stringify
 
@@ -179,6 +180,7 @@ class PIF(NamedTuple):
 
         return ts
 
+    @override
     def __str__(self) -> str:
         from pycaputo.utils import dc_stringify
 
@@ -219,14 +221,17 @@ class PIFModel(IntegrateFireModel):
                     f"Invalid parameter type: '{type(self.param).__name__}'"
                 )
 
+    @override
     def source(self, t: float, y: Array) -> Array:
         """Evaluate right-hand side of the PIF model."""
         return np.full_like(y, self.param.current)
 
+    @override
     def source_jac(self, t: float, y: Array) -> Array:
         """Evaluate the Jacobian of the right-hand side of the PIF model."""
         return np.zeros_like(y)
 
+    @override
     def spiked(self, t: float, y: Array) -> float:
         """Compute a delta from the peak threshold :math:`V_{peak}`.
 
@@ -237,6 +242,7 @@ class PIFModel(IntegrateFireModel):
         (V,) = y
         return float(V - self.param.v_peak)
 
+    @override
     def reset(self, t: float, y: Array) -> Array:
         """Evaluate the reset values for the PIF model.
 
@@ -267,6 +273,7 @@ class CaputoPerfectIntegrateFireL1Method(IntegrateFireMethod[PIFModel]):
     def spike_order(self) -> int:
         return 1
 
+    @override
     def solve(self, t: float, y0: Array, c: Array, r: Array) -> Array:
         r"""Solve the implicit equation for the PIF model.
 

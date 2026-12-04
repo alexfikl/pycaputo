@@ -7,7 +7,7 @@ import logging
 import math
 from dataclasses import dataclass
 from functools import cached_property
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, override
 
 import numpy as np
 
@@ -38,6 +38,7 @@ class RiemannLiouvilleDerivativeMethod(DerivativeMethod):
                 raise ValueError(f"Negative orders are not supported: {self.alpha}")
 
     @property
+    @override
     def d(self) -> RiemannLiouvilleDerivative:
         return RiemannLiouvilleDerivative(self.alpha, side=Side.Left)
 
@@ -75,6 +76,7 @@ class L1(RiemannLiouvilleFromCaputoMethod):
     """
 
     @cached_property
+    @override
     def base(self) -> DerivativeMethod:
         return caputo.L1(self.d.alpha)
 
@@ -86,6 +88,7 @@ class L2(RiemannLiouvilleFromCaputoMethod):
     """
 
     @cached_property
+    @override
     def base(self) -> DerivativeMethod:
         return caputo.L2(self.d.alpha)
 
@@ -97,6 +100,7 @@ class L2C(RiemannLiouvilleFromCaputoMethod):
     """
 
     @cached_property
+    @override
     def base(self) -> DerivativeMethod:
         return caputo.L2C(self.alpha)
 

@@ -155,6 +155,12 @@ files.extend-exclude = [
 ]
 
 [tool.ty]
+rules.blanket-ignore-comment = "warn"
+rules.disjoint-cast = "warn"
+rules.dynamic-function-decorator-return = "error"
+rules.missing-override-decorator = "error"
+rules.missing-type-argument = "error"
+rules.truthiness-test-of-none-union = "error"
 rules.undefined-reveal = "ignore"
 rules.unused-ignore-comment = "ignore"
 

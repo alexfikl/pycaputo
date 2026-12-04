@@ -21,7 +21,7 @@ import logging
 import math
 import pathlib
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, override
 
 import numpy as np
 
@@ -41,6 +41,7 @@ dirname = pathlib.Path(__file__).parent
 
 @dataclass(frozen=True)
 class D(CaputoFabrizioOperator):
+    @override
     def normalization(self) -> float:
         # NOTE: This is the normalization used in the code snippet from Appendix A
         #   AS_Method_for_Chaotic_with_CF_Fractional.m

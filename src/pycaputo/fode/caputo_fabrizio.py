@@ -6,7 +6,7 @@ from __future__ import annotations
 import logging
 from dataclasses import dataclass
 from functools import cached_property
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, override
 
 import numpy as np
 
@@ -65,9 +65,11 @@ class AtanganaSeda[F: StateFunction](
         return np.array([d.alpha for d in self.ds])
 
     @cached_property
+    @override
     def derivative_order(self) -> tuple[float, ...]:
         return tuple([d.alpha for d in self.ds])
 
+    @override
     def make_default_history(self) -> ProductIntegrationHistory:
         nsteps = self.control.nsteps
         return ProductIntegrationHistory.empty_like(
@@ -141,6 +143,7 @@ class AtanganaSeda2[F: StateFunction](AtanganaSeda[F]):
     """
 
     @property
+    @override
     def order(self) -> float:
         # FIXME: this should be higher order (see Section 2.3.1 in [Atangana2021]),
         # but there do not seem to be any convergence tests to verify that.
@@ -192,6 +195,7 @@ class AtanganaSeda3[F: StateFunction](AtanganaSeda[F]):
     """
 
     @property
+    @override
     def order(self) -> float:
         # FIXME: this should be higher order (see Section 5.1 in [Atangana2021])
         return 1.0

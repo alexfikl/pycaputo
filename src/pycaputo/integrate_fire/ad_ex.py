@@ -6,7 +6,7 @@ from __future__ import annotations
 import io
 import logging
 from dataclasses import dataclass
-from typing import NamedTuple, overload
+from typing import NamedTuple, overload, override
 
 import numpy as np
 
@@ -88,6 +88,7 @@ class AdExDim(NamedTuple):
     b: float
     """Adaptation current reset offset :math:`b` (in picoamperes *pA*)."""
 
+    @override
     def __str__(self) -> str:
         from pycaputo.utils import dc_stringify
 
@@ -183,6 +184,7 @@ class AdEx(NamedTuple):
     b: float
     """Adaptation current reset offset :math:`b`."""
 
+    @override
     def __str__(self) -> str:
         from pycaputo.utils import dc_stringify
 
@@ -438,6 +440,7 @@ class AdExModel(IntegrateFireModel):
                     f"Invalid parameter type: '{type(self.param).__name__}'"
                 )
 
+    @override
     def source(self, t: float, y: Array) -> Array:
         """Evaluate right-hand side of the AdEx model."""
         V, w = y
@@ -448,6 +451,7 @@ class AdExModel(IntegrateFireModel):
             (p.a * (V - p.e_leak) - w) / p.tau_w,
         ])
 
+    @override
     def source_jac(self, t: float, y: Array) -> Array:
         """Evaluate the Jacobian of the right-hand side of the AdEx model."""
         V, _ = y
@@ -459,6 +463,7 @@ class AdExModel(IntegrateFireModel):
             [p.a / p.tau_w, -1.0 / p.tau_w],
         ])
 
+    @override
     def spiked(self, t: float, y: Array) -> float:
         """Compute a delta from the peak threshold :math:`V_{peak}`.
 
@@ -468,6 +473,7 @@ class AdExModel(IntegrateFireModel):
         V, _ = y
         return float(V - self.param.v_peak)
 
+    @override
     def reset(self, t: float, y: Array) -> Array:
         r"""Evaluate the reset values at :math:`(t, V, w)`.
 
@@ -567,11 +573,13 @@ class CaputoAdExIntegrateFireL1Model(IntegrateFireMethod[AdExModel]):
     """
 
     @property
+    @override
     def order(self) -> float:
         # NOTE: this is currently not tested, but it should match the PIF/LIF
         # estimates for the time step even though it does not do the interpolation
         return 1.0
 
+    @override
     def solve(self, t: float, y0: Array, c: Array, r: Array) -> Array:
         """Solve the implicit equation for the AdEx model.
 

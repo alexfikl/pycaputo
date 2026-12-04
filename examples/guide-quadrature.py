@@ -9,7 +9,7 @@ The definition is given by registering a new method using ``quad.register``.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, override
 
 import numpy as np
 
@@ -30,10 +30,12 @@ class HadamardQuadratureMethod(QuadratureMethod):
     alpha: float
 
     @property
+    @override
     def name(self) -> str:
         return "Hadamard"
 
     @property
+    @override
     def d(self) -> HadamardDerivative:
         return HadamardDerivative(self.alpha, side=Side.Left)
         # [class-definition-end]

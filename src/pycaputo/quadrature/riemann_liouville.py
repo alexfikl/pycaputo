@@ -7,7 +7,7 @@ import math
 from abc import abstractmethod
 from dataclasses import dataclass
 from functools import cached_property
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, override
 
 import numpy as np
 
@@ -40,6 +40,7 @@ class RiemannLiouvilleMethod(QuadratureMethod):
                 raise ValueError(f"Positive orders are not supported: {self.alpha}")
 
     @property
+    @override
     def d(self) -> RiemannLiouvilleDerivative:
         return RiemannLiouvilleDerivative(self.alpha, side=Side.Left)
 
@@ -68,6 +69,7 @@ class Rectangular(RiemannLiouvilleMethod):
                 )
 
     @property
+    @override
     def name(self) -> str:
         return "RLRect"
 
@@ -111,6 +113,7 @@ class Trapezoidal(RiemannLiouvilleMethod):
     """
 
     @property
+    @override
     def name(self) -> str:
         return "RLTrap"
 
@@ -175,6 +178,7 @@ class Simpson(RiemannLiouvilleMethod):
     """
 
     @property
+    @override
     def name(self) -> str:
         return "RLSimpson"
 
@@ -263,6 +267,7 @@ class CubicHermite(RiemannLiouvilleMethod):
     """
 
     @property
+    @override
     def name(self) -> str:
         return "RLCubicHermite"
 
@@ -363,6 +368,7 @@ class SpectralJacobi(RiemannLiouvilleMethod):
     """
 
     @property
+    @override
     def name(self) -> str:
         return "RLJacobi"
 
@@ -433,6 +439,7 @@ class SplineLagrange(RiemannLiouvilleMethod):
                 raise ValueError(f"Reference nodes are not in [0, 1]: {self.xi}")
 
     @property
+    @override
     def name(self) -> str:
         return "RLSpline"
 
@@ -541,6 +548,7 @@ class Lubich(RiemannLiouvilleMethod):
                 )
 
     @property
+    @override
     def name(self) -> str:
         return "RLConv"
 
@@ -731,6 +739,7 @@ class YuanAgrawal(DiffusiveRiemannLiouvilleMethod):
         alphabar = 1.0 + 2 * self.alpha
         return float(0.75 * self.quad_order ** (alphabar - 1))
 
+    @override
     def nodes_and_weights(self) -> tuple[Array, Array]:
         from scipy.special import roots_genlaguerre
 
@@ -794,12 +803,14 @@ class Diethelm(YuanAgrawal):
     """
 
     @property
+    @override
     def _qtol(self) -> float:
         # FIXME: in this case, the error should be spectral, so it's not clear what
         # to use here. This seems to work well for the test case
         alphabar = 1.0 + 2 * self.alpha
         return float(0.75 * self.quad_order ** (alphabar - 3))
 
+    @override
     def nodes_and_weights(self) -> tuple[Array, Array]:
         from scipy.special import roots_jacobi
 
@@ -842,12 +853,14 @@ class BirkSong(YuanAgrawal):
     """
 
     @property
+    @override
     def _qtol(self) -> float:
         # FIXME: in this case, the error should be spectral, so it's not clear what
         # to use here. This seems to work well for the test case
         alphabar = 1.0 + 2 * self.alpha
         return float(0.75 * self.quad_order ** (alphabar - 3))
 
+    @override
     def nodes_and_weights(self) -> tuple[Array, Array]:
         from scipy.special import roots_jacobi
 

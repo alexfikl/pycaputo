@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from functools import singledispatch
-from typing import TYPE_CHECKING, Any, Literal
+from typing import TYPE_CHECKING, Any, Literal, override
 
 import numpy as np
 
@@ -324,6 +324,7 @@ class FixedController(Controller):
         return self.dt
 
     @property
+    @override
     def is_adaptive(self) -> bool:
         return False
 
@@ -383,6 +384,7 @@ class GivenStepController(Controller):
     """Fixed time step array used by the controller."""
 
     @property
+    @override
     def is_adaptive(self) -> bool:
         return False
 

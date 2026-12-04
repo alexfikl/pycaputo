@@ -6,7 +6,7 @@ from __future__ import annotations
 import logging
 from dataclasses import dataclass, replace
 from functools import cached_property
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, override
 
 import numpy as np
 from array_api_compat import array_namespace
@@ -297,6 +297,7 @@ class JacobiGaussLobattoPoints(Points):
     w: Array
     """Jacobi-Gauss-Lobatto quadrature weights on :math:`[a, b]`."""
 
+    @override
     def translate(self, a: float, b: float) -> Points:
         """Linearly translate the set of points to the new interval :math:`[a, b]`."""
         # translate from [a', b'] to [0, 1] to [a, b]

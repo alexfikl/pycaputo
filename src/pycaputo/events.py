@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, override
 
 if TYPE_CHECKING:
     from pycaputo.typing import Array
@@ -31,6 +31,7 @@ class StepFailed(Event):
     reason: str
     """A reason on why the step failed (if available)."""
 
+    @override
     def __str__(self) -> str:
         return f"Event failed at iteration {self.iteration}: {self.reason}"
 
@@ -55,6 +56,7 @@ class StepCompleted(Event):
     trunc: Array
     """Estimated truncation error (useful when using adaptive step size)."""
 
+    @override
     def __str__(self) -> str:
         return f"[{self.iteration:06d}] t = {self.t:.5e} dt {self.dt:.5e}"
 

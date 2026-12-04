@@ -6,6 +6,7 @@ from __future__ import annotations
 import logging
 from dataclasses import dataclass
 from math import gamma
+from typing import override
 
 import numpy as np
 
@@ -38,6 +39,7 @@ class GrunwaldLetnikovMethod(DerivativeMethod):
                 raise ValueError(f"Negative orders are not supported: {self.alpha}")
 
     @property
+    @override
     def d(self) -> GrunwaldLetnikovDerivative:
         return GrunwaldLetnikovDerivative(self.alpha, side=Side.Left)
 

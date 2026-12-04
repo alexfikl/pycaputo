@@ -4,7 +4,7 @@
 from __future__ import annotations
 
 from dataclasses import replace
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, override
 
 import numpy as np
 
@@ -17,6 +17,7 @@ if TYPE_CHECKING:
 
 
 class PIFModel(pif.PIFModel):
+    @override
     def source(self, t: float, y: Array) -> Array:
         if t < 2.5 or t > 7.5:
             return np.zeros_like(y)

@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, override
 
 import numpy as np
 
@@ -123,10 +123,12 @@ class Monomial(Solution):
             if self.beta <= 0:
                 raise ValueError(f"'beta' must be positive: {self.beta}")
 
+    @override
     def function(self, t: float | Array) -> Array:
         result = np.sum(self.Yv * (t - self.t0) ** self.nu)
         return np.array([result])
 
+    @override
     def derivative(self, t: float | Array) -> Array:
         from pycaputo.special import pow_derivative
 
@@ -137,6 +139,7 @@ class Monomial(Solution):
 
         return np.array([result])
 
+    @override
     def source(self, t: float, y: Array) -> Array:
         if self.c == 0:
             dy_ref = self.derivative(t)
@@ -148,6 +151,7 @@ class Monomial(Solution):
 
         return np.array(result)
 
+    @override
     def source_jac(self, t: float, y: Array) -> Array:
         if self.c == 0:
             return np.zeros_like(y)
@@ -265,21 +269,25 @@ class Sine(Solution):
     beta: float
     """Nonlinear forcing term power."""
 
+    @override
     def function(self, t: float | Array) -> Array:
         return np.array([np.sin(t)]).T
 
+    @override
     def derivative(self, t: float | Array) -> Array:
         from pycaputo.special import sin_derivative
 
         result = sin_derivative(self.d, t, t0=self.t0, omega=1.0)
         return np.array([result])
 
+    @override
     def source(self, t: float, y: Array) -> Array:
         f = self.derivative(t)
         yref = self.function(t)
 
         return f + self.zeta * (yref**self.beta - y**self.beta)
 
+    @override
     def source_jac(self, t: float, y: Array) -> Array:
         if self.beta == 1:
             dy = np.full_like(y, -self.zeta)
