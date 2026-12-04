@@ -7,7 +7,7 @@ import logging
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from functools import cached_property
-from typing import TYPE_CHECKING, Any, NamedTuple, TypeVar
+from typing import TYPE_CHECKING, Any, NamedTuple
 
 import numpy as np
 from scipy.special import gamma
@@ -69,9 +69,6 @@ class IntegrateFireModel(ABC):
         return self.source(t, y)
 
 
-IntegrateFireModelT = TypeVar("IntegrateFireModelT", bound=IntegrateFireModel)
-"""An invariant :class:`~typing.TypeVar` bound to :class:`IntegrateFireModel`."""
-
 # }}}
 
 
@@ -113,8 +110,8 @@ class AdvanceResult(NamedTuple):
 
 
 @dataclass(frozen=True)
-class IntegrateFireMethod(
-    FractionalDifferentialEquationMethod[CaputoDerivative, IntegrateFireModelT]
+class IntegrateFireMethod[F: IntegrateFireModel](
+    FractionalDifferentialEquationMethod[CaputoDerivative, F]
 ):
     r"""A discretization of Integrate-and-Fire models using a fractional derivative.
 
@@ -202,15 +199,15 @@ class IntegrateFireMethod(
 
 
 @make_initial_condition.register(IntegrateFireMethod)
-def _make_initial_condition_caputo(
-    m: IntegrateFireMethod[IntegrateFireModelT],
+def _make_initial_condition_caputo[F: IntegrateFireModel](
+    m: IntegrateFireMethod[F],
 ) -> Array:
     return m.y0[0]
 
 
 @evolve.register(IntegrateFireMethod)
-def _evolve_caputo_integrate_fire_l1(
-    m: IntegrateFireMethod[IntegrateFireModelT],
+def _evolve_caputo_integrate_fire_l1[F: IntegrateFireModel](
+    m: IntegrateFireMethod[F],
     *,
     history: History[Any] | None = None,
     dtinit: float | None = None,
@@ -340,8 +337,8 @@ def _evolve_caputo_integrate_fire_l1(
         dt = dtnext
 
 
-def advance_caputo_integrate_fire_l1(
-    m: IntegrateFireMethod[IntegrateFireModelT],
+def advance_caputo_integrate_fire_l1[F: IntegrateFireModel](
+    m: IntegrateFireMethod[F],
     history: ProductIntegrationHistory,
     y: Array,
     dt: float,

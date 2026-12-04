@@ -13,7 +13,7 @@ import numpy as np
 import numpy.linalg as la
 import pytest
 
-from pycaputo.derivatives import CaputoDerivative, FractionalOperatorT
+from pycaputo.derivatives import CaputoDerivative, FractionalOperator
 from pycaputo.fode import caputo
 from pycaputo.stepping import FractionalDifferentialEquationMethod, evolve
 from pycaputo.utils import get_environ_bool, set_recommended_matplotlib
@@ -81,8 +81,8 @@ def garrappa2009_source_jac(t: float, y: Array, *, alpha: float) -> Array:
 # {{{ test_fode_caputo
 
 
-def fode_factory(
-    cls: type[FractionalDifferentialEquationMethod[FractionalOperatorT, StateFunction]],
+def fode_factory[D: FractionalOperator](
+    cls: type[FractionalDifferentialEquationMethod[D, StateFunction]],
     *,
     wrap: bool = True,
     graded: bool = False,
@@ -110,7 +110,7 @@ def fode_factory(
 
     def wrapper(
         alpha: float | tuple[float, ...], n: int
-    ) -> FractionalDifferentialEquationMethod[FractionalOperatorT, StateFunction]:
+    ) -> FractionalDifferentialEquationMethod[D, StateFunction]:
         if not isinstance(alpha, tuple):
             alpha = (alpha,)
 
@@ -165,10 +165,10 @@ def fode_factory(
     ],
 )
 @pytest.mark.parametrize("alpha", [0.1, 0.5, 0.9])
-def test_fode_caputo(
+def test_fode_caputo[D: FractionalOperator](
     factory: Callable[
         [float, int],
-        FractionalDifferentialEquationMethod[FractionalOperatorT, StateFunction],
+        FractionalDifferentialEquationMethod[D, StateFunction],
     ],
     alpha: float,
 ) -> None:
@@ -253,10 +253,10 @@ def test_fode_caputo(
         fode_factory(caputo.ModifiedPECE, corrector_iterations=1, nterms=3),
     ],
 )
-def test_fode_caputo_system(
+def test_fode_caputo_system[D: FractionalOperator](
     factory: Callable[
         [tuple[float, ...], int],
-        FractionalDifferentialEquationMethod[FractionalOperatorT, StateFunction],
+        FractionalDifferentialEquationMethod[D, StateFunction],
     ],
 ) -> None:
     """

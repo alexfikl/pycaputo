@@ -22,7 +22,6 @@ logging.getLogger(__name__).addHandler(logging.NullHandler())
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
-    from pycaputo.derivatives import FractionalOperatorT
     from pycaputo.differentiation import DerivativeMethod
     from pycaputo.grid import Points
     from pycaputo.stepping import FractionalDifferentialEquationMethod
@@ -31,7 +30,7 @@ if TYPE_CHECKING:
         ArrayOrScalarFunction,
         PathLike,
         ScalarFunction,
-        StateFunctionT,
+        StateFunction,
     )
 
 log = logging.getLogger(__name__)
@@ -178,8 +177,8 @@ class Solution:
     """Solution values at each time step."""
 
 
-def fracevolve(
-    m: FractionalDifferentialEquationMethod[FractionalOperatorT, StateFunctionT],
+def fracevolve[D: FractionalOperator, F: StateFunction](
+    m: FractionalDifferentialEquationMethod[D, F],
     *,
     dtinit: float | None = None,
     quiet: bool = False,

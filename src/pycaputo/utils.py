@@ -19,7 +19,7 @@ if TYPE_CHECKING:
 
     import rich.table
 
-    from pycaputo.typing import Array, DataclassInstance, P, PathLike, R, T
+    from pycaputo.typing import Array, DataclassInstance, PathLike
 
 log = logging.getLogger(__name__)
 
@@ -234,7 +234,7 @@ def estimate_gliding_order_of_convergence(
     )
 
 
-def flatten(iterable: Iterable[Iterable[T]]) -> tuple[T, ...]:
+def flatten[T](iterable: Iterable[Iterable[T]]) -> tuple[T, ...]:
     from itertools import chain
 
     return tuple(chain.from_iterable(iterable))
@@ -834,7 +834,7 @@ class BlockTimer:
 # {{{ others
 
 
-def cached_on_first_arg(
+def cached_on_first_arg[T, R, **P](
     func: Callable[Concatenate[T, P], R],
 ) -> Callable[Concatenate[T, P], R]:
     """Cache function that stores the return values in the first argument.
@@ -882,7 +882,7 @@ def cached_on_first_arg(
     return new_wrapper
 
 
-def single_valued(
+def single_valued[T](
     iterable: Iterable[T],
     eq: Callable[[T, T], bool] | None = None,
 ) -> T:
@@ -912,7 +912,7 @@ def single_valued(
     return first
 
 
-def is_single_valued(
+def is_single_valued[T](
     iterable: Iterable[T],
     eq: Callable[[T, T], bool] | None = None,
 ) -> bool:

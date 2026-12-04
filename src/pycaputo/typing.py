@@ -8,30 +8,20 @@ from typing import (
     TYPE_CHECKING,
     Any,
     ClassVar,
-    ParamSpec,
     Protocol,
-    TypeAlias,
+    TypeAliasType,
     runtime_checkable,
 )
 
 import numpy as np
-from typing_extensions import TypeAliasType, TypeIs, TypeVar
+from typing_extensions import TypeIs, TypeVar
 
 if TYPE_CHECKING:
     from dataclasses import Field
 
-# {{{ TypeVars
+# {{{ types
 
-# NOTE: sphinx doesn't seem to render this correctly at the moment, so it's
-# written explicitly in `misc_others.rst`
-P = ParamSpec("P")
-
-T = TypeVar("T")
-"""A generic invariant :class:`typing.TypeVar`."""
-R = TypeVar("R")
-"""A generic invariant :class:`typing.TypeVar`."""
-
-PathLike = os.PathLike[str] | str
+type PathLike = os.PathLike[str] | str
 """A union of types supported as paths."""
 
 
@@ -40,9 +30,9 @@ PathLike = os.PathLike[str] | str
 
 # {{{ numbers
 
-Integer: TypeAlias = int | np.integer[Any]
+type Integer = int | np.integer[Any]
 """An alias for supported integer types."""
-Float: TypeAlias = int | float | np.integer[Any] | np.floating[Any]
+type Float = int | float | np.integer[Any] | np.floating[Any]
 """An alias for supported floating point types."""
 
 # }}}
@@ -56,9 +46,13 @@ Float: TypeAlias = int | float | np.integer[Any] | np.floating[Any]
 #   optype/numpy/_array.py
 #   optype/numpy/_scalar.py
 
-ShapeT = TypeVar("ShapeT", bound=tuple[int, ...], default=tuple[Any, ...])
+type Shape = tuple[int, ...]
+type ScalarType = np.generic[Any]
+type Scalar = ScalarType | int | float | complex
+
+ShapeT = TypeVar("ShapeT", bound=Shape, default=tuple[Any, ...])
 """An invariant type alias for ``tuple[int, ...]``."""
-ScalarTypeT = TypeVar("ScalarTypeT", bound=np.generic, default=Any)
+ScalarTypeT = TypeVar("ScalarTypeT", bound=ScalarType, default=Any)
 """An invariant type alias for :mod:`numpy` scalars."""
 
 ArrayND = TypeAliasType(
@@ -97,15 +91,15 @@ Array3D = TypeAliasType(
 
 # TODO: we probably want to also support complex "scalars" down the road
 
-Scalar: TypeAlias = int | float | np.floating[Any]
+type Scalar = int | float | np.floating[Any]
 """Scalar type alias (generally a value convertible to a :class:`float`)."""
-ScalarLike: TypeAlias = Scalar | Array0D[np.number[Any]]
+type ScalarLike = Scalar | Array0D[np.number[Any]]
 """A scalar-like value, which may include array of shape ``()``."""
 
 # NOTE: these are very deprecated and should not be used
-Array: TypeAlias = ArrayND[np.floating[Any]]
+type Array = ArrayND[np.floating[Any]]
 """Array type alias for a floating point :class:`numpy.ndarray`."""
-IntegerArray: TypeAlias = ArrayND[np.integer[Any]]
+type IntegerArray = ArrayND[np.integer[Any]]
 """Array type alias for an integer :class:`numpy.ndarray`."""
 
 # }}}
@@ -207,10 +201,6 @@ class ScalarStateFunction(Protocol):
         :arg t: time at which to evaluate the function.
         :arg y: state vector value at which to evaluate the function.
         """
-
-
-StateFunctionT = TypeVar("StateFunctionT", bound=StateFunction)
-"""An invariant :class:`~typing.TypeVar` bound to :class:`StateFunction`."""
 
 
 # }}}

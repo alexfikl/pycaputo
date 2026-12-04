@@ -6,15 +6,14 @@ from __future__ import annotations
 import logging
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field, fields
-from typing import TYPE_CHECKING, Any, Generic
+from typing import TYPE_CHECKING, Any, Self
 
 import numpy as np
-from typing_extensions import Self
-
-from pycaputo.typing import Array, T
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
+
+    from pycaputo.typing import Array
 
 log = logging.getLogger(__name__)
 
@@ -50,7 +49,7 @@ class StateInfo:
         return np.zeros(self.shape, dtype=self.dtype)
 
 
-class History(ABC, Generic[T]):
+class History[T](ABC):
     """A class handling the history checkpointing of an evolution equation.
 
     It essentially acts as a queue from which the items cannot be removed. For
@@ -102,7 +101,7 @@ class History(ABC, Generic[T]):
 
 
 @dataclass(frozen=True)
-class InMemoryHistory(History[T]):
+class InMemoryHistory[T](History[T]):
     """A history with contiguous in-memory storage.
 
     This storage automatically grows when it exceeds its capacity and allows

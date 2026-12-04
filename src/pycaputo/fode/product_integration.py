@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING, Any, NamedTuple
 
 import numpy as np
 
-from pycaputo.derivatives import FractionalOperatorT
+from pycaputo.derivatives import FractionalOperator
 from pycaputo.history import History, ProductIntegrationHistory
 from pycaputo.stepping import (
     FractionalDifferentialEquationMethod,
@@ -17,7 +17,7 @@ from pycaputo.stepping import (
     evolve,
     make_initial_condition,
 )
-from pycaputo.typing import Array, StateFunctionT
+from pycaputo.typing import Array, StateFunction
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -40,8 +40,8 @@ class AdvanceResult(NamedTuple):
 
 
 @dataclass(frozen=True)
-class ProductIntegrationMethod(
-    FractionalDifferentialEquationMethod[FractionalOperatorT, StateFunctionT]
+class ProductIntegrationMethod[D: FractionalOperator, F: StateFunction](
+    FractionalDifferentialEquationMethod[D, F]
 ):
     """A generic class of methods based on Product Integration.
 
@@ -59,8 +59,8 @@ class ProductIntegrationMethod(
 
 
 @evolve.register(ProductIntegrationMethod)
-def _evolve_pi(
-    m: FractionalDifferentialEquationMethod[FractionalOperatorT, StateFunctionT],
+def _evolve_pi[D: FractionalOperator, F: StateFunction](
+    m: FractionalDifferentialEquationMethod[D, F],
     *,
     history: History[Any] | None = None,
     dtinit: float | None = None,

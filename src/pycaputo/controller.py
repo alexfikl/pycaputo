@@ -11,9 +11,9 @@ import numpy as np
 
 if TYPE_CHECKING:
     # NOTE: avoid cyclic import
-    from pycaputo.derivatives import FractionalOperatorT
+    from pycaputo.derivatives import FractionalOperator
     from pycaputo.stepping import FractionalDifferentialEquationMethod
-    from pycaputo.typing import Array, StateFunction, StateFunctionT
+    from pycaputo.typing import Array, StateFunction
 
 # {{{ utils
 
@@ -189,9 +189,9 @@ class Controller:
 
 
 @singledispatch
-def evaluate_error_estimate(
+def evaluate_error_estimate[D: FractionalOperator, F: StateFunction](
     c: Controller,
-    m: FractionalDifferentialEquationMethod[FractionalOperatorT, StateFunctionT],
+    m: FractionalDifferentialEquationMethod[D, F],
     trunc: Array,
     y: Array,
     yprev: Array,
@@ -216,9 +216,9 @@ def evaluate_error_estimate(
 
 
 @singledispatch
-def evaluate_timestep_factor(
+def evaluate_timestep_factor[D: FractionalOperator, F: StateFunction](
     c: Controller,
-    m: FractionalDifferentialEquationMethod[FractionalOperatorT, StateFunctionT],
+    m: FractionalDifferentialEquationMethod[D, F],
     eest: float,
 ) -> float:
     """Compute a factor for the step size control.
@@ -230,9 +230,9 @@ def evaluate_timestep_factor(
 
 
 @singledispatch
-def evaluate_timestep_accept(
+def evaluate_timestep_accept[D: FractionalOperator, F: StateFunction](
     c: Controller,
-    m: FractionalDifferentialEquationMethod[FractionalOperatorT, StateFunctionT],
+    m: FractionalDifferentialEquationMethod[D, F],
     q: float,
     dtprev: float,
     state: dict[str, Any],
@@ -255,9 +255,9 @@ def evaluate_timestep_accept(
 
 
 @singledispatch
-def evaluate_timestep_reject(
+def evaluate_timestep_reject[D: FractionalOperator, F: StateFunction](
     c: Controller,
-    m: FractionalDifferentialEquationMethod[FractionalOperatorT, StateFunctionT],
+    m: FractionalDifferentialEquationMethod[D, F],
     q: float,
     dtprev: float,
     state: dict[str, Any],
@@ -329,9 +329,9 @@ class FixedController(Controller):
 
 
 @evaluate_error_estimate.register(FixedController)
-def _evaluate_error_estimate_fixed(
+def _evaluate_error_estimate_fixed[D: FractionalOperator, F: StateFunction](
     c: FixedController,
-    m: FractionalDifferentialEquationMethod[FractionalOperatorT, StateFunctionT],
+    m: FractionalDifferentialEquationMethod[D, F],
     trunc: Array,
     y: Array,
     yprev: Array,
@@ -340,18 +340,18 @@ def _evaluate_error_estimate_fixed(
 
 
 @evaluate_timestep_factor.register(FixedController)
-def _evaluate_timestep_factor_fixed(
+def _evaluate_timestep_factor_fixed[D: FractionalOperator, F: StateFunction](
     c: FixedController,
-    m: FractionalDifferentialEquationMethod[FractionalOperatorT, StateFunctionT],
+    m: FractionalDifferentialEquationMethod[D, F],
     eest: float,
 ) -> float:
     return 1.0
 
 
 @evaluate_timestep_accept.register(FixedController)
-def _evaluate_timestep_accept_fixed(
+def _evaluate_timestep_accept_fixed[D: FractionalOperator, F: StateFunction](
     c: FixedController,
-    m: FractionalDifferentialEquationMethod[FractionalOperatorT, StateFunctionT],
+    m: FractionalDifferentialEquationMethod[D, F],
     q: float,
     dtprev: float,
     state: dict[str, Any],
@@ -392,9 +392,9 @@ class GivenStepController(Controller):
 
 
 @evaluate_error_estimate.register(GivenStepController)
-def _evaluate_error_estimate_given(
+def _evaluate_error_estimate_given[D: FractionalOperator, F: StateFunction](
     c: GivenStepController,
-    m: FractionalDifferentialEquationMethod[FractionalOperatorT, StateFunctionT],
+    m: FractionalDifferentialEquationMethod[D, F],
     trunc: Array,
     y: Array,
     yprev: Array,
@@ -403,18 +403,18 @@ def _evaluate_error_estimate_given(
 
 
 @evaluate_timestep_factor.register(GivenStepController)
-def _evaluate_timestep_factor_given(
+def _evaluate_timestep_factor_given[D: FractionalOperator, F: StateFunction](
     c: GivenStepController,
-    m: FractionalDifferentialEquationMethod[FractionalOperatorT, StateFunctionT],
+    m: FractionalDifferentialEquationMethod[D, F],
     eest: float,
 ) -> float:
     return 1.0
 
 
 @evaluate_timestep_accept.register(GivenStepController)
-def _evaluate_timestep_accept_given(
+def _evaluate_timestep_accept_given[D: FractionalOperator, F: StateFunction](
     c: GivenStepController,
-    m: FractionalDifferentialEquationMethod[FractionalOperatorT, StateFunctionT],
+    m: FractionalDifferentialEquationMethod[D, F],
     q: float,
     dtprev: float,
     state: dict[str, Any],
@@ -619,9 +619,9 @@ class AdaptiveController(Controller):
 
 
 @evaluate_error_estimate.register(AdaptiveController)
-def _evaluate_error_estimate_adaptive(
+def _evaluate_error_estimate_adaptive[D: FractionalOperator, F: StateFunction](
     c: AdaptiveController,
-    m: FractionalDifferentialEquationMethod[FractionalOperatorT, StateFunctionT],
+    m: FractionalDifferentialEquationMethod[D, F],
     trunc: Array,
     y: Array,
     yprev: Array,
@@ -661,9 +661,9 @@ class IntegralController(AdaptiveController):
 
 
 @evaluate_timestep_factor.register(IntegralController)
-def _evaluate_timestep_factor_integral(
+def _evaluate_timestep_factor_integral[D: FractionalOperator, F: StateFunction](
     c: IntegralController,
-    m: FractionalDifferentialEquationMethod[FractionalOperatorT, StateFunctionT],
+    m: FractionalDifferentialEquationMethod[D, F],
     eest: float,
 ) -> float:
     if abs(eest) < 1.0e-15:
@@ -677,9 +677,9 @@ def _evaluate_timestep_factor_integral(
 
 
 @evaluate_timestep_accept.register(IntegralController)
-def _evaluate_timestep_accept_integral(
+def _evaluate_timestep_accept_integral[D: FractionalOperator, F: StateFunction](
     c: IntegralController,
-    m: FractionalDifferentialEquationMethod[FractionalOperatorT, StateFunctionT],
+    m: FractionalDifferentialEquationMethod[D, F],
     q: float,
     dtprev: float,
     state: dict[str, Any],
@@ -701,9 +701,9 @@ def _evaluate_timestep_accept_integral(
 
 
 @evaluate_timestep_reject.register(IntegralController)
-def _evaluate_timestep_reject_integral(
+def _evaluate_timestep_reject_integral[D: FractionalOperator, F: StateFunction](
     c: IntegralController,
-    m: FractionalDifferentialEquationMethod[FractionalOperatorT, StateFunctionT],
+    m: FractionalDifferentialEquationMethod[D, F],
     q: float,
     dtprev: float,
     state: dict[str, Any],
@@ -750,9 +750,9 @@ class ProportionalIntegralController(AdaptiveController):
 
 
 @evaluate_timestep_factor.register(ProportionalIntegralController)
-def _evaluate_timestep_factor_proportional_integral(
+def _evaluate_timestep_factor_pi[D: FractionalOperator, F: StateFunction](
     c: ProportionalIntegralController,
-    m: FractionalDifferentialEquationMethod[FractionalOperatorT, StateFunctionT],
+    m: FractionalDifferentialEquationMethod[D, F],
     eest: float,
 ) -> float:
     if abs(eest) < 1.0e-15:
@@ -776,9 +776,9 @@ def _evaluate_timestep_factor_proportional_integral(
 
 
 @evaluate_timestep_accept.register(ProportionalIntegralController)
-def _evaluate_timestep_accept_proportional_integral(
+def _evaluate_timestep_accept_pi[D: FractionalOperator, F: StateFunction](
     c: ProportionalIntegralController,
-    m: FractionalDifferentialEquationMethod[FractionalOperatorT, StateFunctionT],
+    m: FractionalDifferentialEquationMethod[D, F],
     q: float,
     dtprev: float,
     state: dict[str, Any],
@@ -802,9 +802,9 @@ def _evaluate_timestep_accept_proportional_integral(
 
 
 @evaluate_timestep_reject.register(ProportionalIntegralController)
-def _evaluate_timestep_reject_proportional_integral(
+def _evaluate_timestep_reject_pi[D: FractionalOperator, F: StateFunction](
     c: ProportionalIntegralController,
-    m: FractionalDifferentialEquationMethod[FractionalOperatorT, StateFunctionT],
+    m: FractionalDifferentialEquationMethod[D, F],
     q: float,
     dtprev: float,
     state: dict[str, Any],
@@ -910,9 +910,9 @@ class JannelliIntegralController(AdaptiveController):
 
 
 @evaluate_error_estimate.register(JannelliIntegralController)
-def _evaluate_error_estimate_jannelli(
+def _evaluate_error_estimate_jannelli[D: FractionalOperator, F: StateFunction](
     c: JannelliIntegralController,
-    m: FractionalDifferentialEquationMethod[FractionalOperatorT, StateFunctionT],
+    m: FractionalDifferentialEquationMethod[D, F],
     trunc: Array,
     y: Array,
     yprev: Array,
@@ -934,9 +934,9 @@ def _evaluate_error_estimate_jannelli(
 
 
 @evaluate_timestep_factor.register(JannelliIntegralController)
-def _evaluate_timestep_factor_jannelli(
+def _evaluate_timestep_factor_jannelli[D: FractionalOperator, F: StateFunction](
     c: JannelliIntegralController,
-    m: FractionalDifferentialEquationMethod[FractionalOperatorT, StateFunctionT],
+    m: FractionalDifferentialEquationMethod[D, F],
     eest: float,
 ) -> float:
     if eest < 0.0:
@@ -950,9 +950,9 @@ def _evaluate_timestep_factor_jannelli(
 
 
 @evaluate_timestep_accept.register(JannelliIntegralController)
-def _evaluate_timestep_accept_jannelli(
+def _evaluate_timestep_accept_jannelli[D: FractionalOperator, F: StateFunction](
     c: JannelliIntegralController,
-    m: FractionalDifferentialEquationMethod[FractionalOperatorT, StateFunctionT],
+    m: FractionalDifferentialEquationMethod[D, F],
     q: float,
     dtprev: float,
     state: dict[str, Any],
@@ -969,9 +969,9 @@ def _evaluate_timestep_accept_jannelli(
 
 
 @evaluate_timestep_reject.register(JannelliIntegralController)
-def _evaluate_timestep_reject_jannelli(
+def _evaluate_timestep_reject_jannelli[D: FractionalOperator, F: StateFunction](
     c: JannelliIntegralController,
-    m: FractionalDifferentialEquationMethod[FractionalOperatorT, StateFunctionT],
+    m: FractionalDifferentialEquationMethod[D, F],
     q: float,
     dtprev: float,
     state: dict[str, Any],

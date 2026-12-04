@@ -19,7 +19,7 @@ from pycaputo.history import (
     ProductIntegrationHistory,  # ruff:ignore[typing-only-first-party-import]
 )
 from pycaputo.stepping import advance, make_initial_condition
-from pycaputo.typing import Array, StateFunctionT
+from pycaputo.typing import Array, StateFunction
 
 from .product_integration import (
     AdvanceResult,
@@ -76,8 +76,8 @@ def _truncation_error(
 
 
 @dataclass(frozen=True)
-class CaputoProductIntegrationMethod(
-    ProductIntegrationMethod[CaputoDerivative, StateFunctionT]
+class CaputoProductIntegrationMethod[F: StateFunction](
+    ProductIntegrationMethod[CaputoDerivative, F]
 ):
     if __debug__:
 
@@ -97,10 +97,10 @@ class CaputoProductIntegrationMethod(
 
 
 @dataclass(frozen=True)
-class CaputoImplicitProductIntegrationMethod(
-    CaputoProductIntegrationMethod[StateFunctionT]
+class CaputoImplicitProductIntegrationMethod[F: StateFunction](
+    CaputoProductIntegrationMethod[F]
 ):
-    source_jac: StateFunctionT | None
+    source_jac: F | None
     r"""Jacobian of
     :attr:`~pycaputo.stepping.FractionalDifferentialEquationMethod.source`.
     By default, implicit methods use :mod:`scipy` for their root finding,
@@ -151,8 +151,8 @@ class CaputoImplicitProductIntegrationMethod(
 
 
 @make_initial_condition.register(CaputoProductIntegrationMethod)
-def _make_initial_condition_caputo(
-    m: CaputoProductIntegrationMethod[StateFunctionT],
+def _make_initial_condition_caputo[F: StateFunction](
+    m: CaputoProductIntegrationMethod[F],
 ) -> Array:
     return m.y0[0]
 
@@ -164,7 +164,7 @@ def _make_initial_condition_caputo(
 
 
 @dataclass(frozen=True)
-class ForwardEuler(CaputoProductIntegrationMethod[StateFunctionT]):
+class ForwardEuler[F: StateFunction](CaputoProductIntegrationMethod[F]):
     """The first-order forward Euler discretization of the Caputo derivative."""
 
     @property
@@ -172,8 +172,8 @@ class ForwardEuler(CaputoProductIntegrationMethod[StateFunctionT]):
         return 1.0
 
 
-def _weights_quadrature_rectangular(
-    m: CaputoProductIntegrationMethod[StateFunctionT],
+def _weights_quadrature_rectangular[F: StateFunction](
+    m: CaputoProductIntegrationMethod[F],
     t: Array,
     n: int,
 ) -> Array:
@@ -187,9 +187,9 @@ def _weights_quadrature_rectangular(
     return np.array(omega)
 
 
-def _update_caputo_forward_euler(
+def _update_caputo_forward_euler[F: StateFunction](
     out: Array,
-    m: CaputoProductIntegrationMethod[StateFunctionT],
+    m: CaputoProductIntegrationMethod[F],
     history: ProductIntegrationHistory,
     n: int,
     *,
@@ -204,8 +204,8 @@ def _update_caputo_forward_euler(
 
 
 @advance.register(ForwardEuler)
-def _advance_caputo_forward_euler(
-    m: ForwardEuler[StateFunctionT],
+def _advance_caputo_forward_euler[F: StateFunction](
+    m: ForwardEuler[F],
     history: ProductIntegrationHistory,
     y: Array,
     dt: float,
@@ -231,7 +231,7 @@ def _advance_caputo_forward_euler(
 
 
 @dataclass(frozen=True)
-class BackwardEuler(CaputoImplicitProductIntegrationMethod[StateFunctionT]):
+class BackwardEuler[F: StateFunction](CaputoImplicitProductIntegrationMethod[F]):
     """The first-order backward Euler discretization of the Caputo derivative."""
 
     @property
@@ -240,8 +240,8 @@ class BackwardEuler(CaputoImplicitProductIntegrationMethod[StateFunctionT]):
 
 
 @advance.register(BackwardEuler)
-def _advance_caputo_backward_euler(
-    m: BackwardEuler[StateFunctionT],
+def _advance_caputo_backward_euler[F: StateFunction](
+    m: BackwardEuler[F],
     history: ProductIntegrationHistory,
     y: Array,
     dt: float,
@@ -273,7 +273,7 @@ def _advance_caputo_backward_euler(
 
 
 @dataclass(frozen=True)
-class WeightedEuler(CaputoImplicitProductIntegrationMethod[StateFunctionT]):
+class WeightedEuler[F: StateFunction](CaputoImplicitProductIntegrationMethod[F]):
     r"""The weighted Euler discretization of the Caputo derivative.
 
     The weighted Euler method is a convex combination of the forward Euler
@@ -309,9 +309,9 @@ class WeightedEuler(CaputoImplicitProductIntegrationMethod[StateFunctionT]):
         )
 
 
-def _update_caputo_weighted_euler(
+def _update_caputo_weighted_euler[F: StateFunction](
     out: Array,
-    m: WeightedEuler[StateFunctionT],
+    m: WeightedEuler[F],
     history: ProductIntegrationHistory,
     n: int,
 ) -> tuple[Array, Array]:
@@ -335,8 +335,8 @@ def _update_caputo_weighted_euler(
 
 
 @advance.register(WeightedEuler)
-def _advance_caputo_weighted_euler(
-    m: WeightedEuler[StateFunctionT],
+def _advance_caputo_weighted_euler[F: StateFunction](
+    m: WeightedEuler[F],
     history: ProductIntegrationHistory,
     y: Array,
     dt: float,
@@ -369,7 +369,7 @@ def _advance_caputo_weighted_euler(
 
 
 @dataclass(frozen=True)
-class Trapezoidal(CaputoImplicitProductIntegrationMethod[StateFunctionT]):
+class Trapezoidal[F: StateFunction](CaputoImplicitProductIntegrationMethod[F]):
     """The trapezoidal method for discretizing the Caputo derivative.
 
     This is an implicit method described in [Garrappa2015b]_. It uses a linear
@@ -381,8 +381,8 @@ class Trapezoidal(CaputoImplicitProductIntegrationMethod[StateFunctionT]):
         return 2.0
 
 
-def _weights_quadrature_trapezoidal_single(
-    m: CaputoProductIntegrationMethod[StateFunctionT],
+def _weights_quadrature_trapezoidal_single[F: StateFunction](
+    m: CaputoProductIntegrationMethod[F],
     t: Array,
     n: int,
     p: int,
@@ -414,9 +414,9 @@ def _weights_quadrature_trapezoidal_single(
     return omega
 
 
-def _update_caputo_trapezoidal(
+def _update_caputo_trapezoidal[F: StateFunction](
     out: Array,
-    m: CaputoProductIntegrationMethod[StateFunctionT],
+    m: CaputoProductIntegrationMethod[F],
     history: ProductIntegrationHistory,
     n: int,
     p: int,
@@ -435,8 +435,8 @@ def _update_caputo_trapezoidal(
 
 
 @advance.register(Trapezoidal)
-def _advance_caputo_trapezoidal(
-    m: Trapezoidal[StateFunctionT],
+def _advance_caputo_trapezoidal[F: StateFunction](
+    m: Trapezoidal[F],
     history: ProductIntegrationHistory,
     y: Array,
     dt: Array,
@@ -459,7 +459,7 @@ def _advance_caputo_trapezoidal(
 
 
 @dataclass(frozen=True)
-class ExplicitTrapezoidal(CaputoProductIntegrationMethod[StateFunctionT]):
+class ExplicitTrapezoidal[F: StateFunction](CaputoProductIntegrationMethod[F]):
     r"""An explicit trapezoidal method for discretizing the Caputo derivative.
 
     This is an explicit method described in [Garrappa2010]_. Unlike
@@ -482,9 +482,9 @@ class ExplicitTrapezoidal(CaputoProductIntegrationMethod[StateFunctionT]):
         return 1.0 + self.smallest_derivative_order
 
 
-def _update_caputo_trapezoidal_extrapolation(
+def _update_caputo_trapezoidal_extrapolation[F: StateFunction](
     out: Array,
-    m: CaputoProductIntegrationMethod[StateFunctionT],
+    m: CaputoProductIntegrationMethod[F],
     history: ProductIntegrationHistory,
     n: int,
 ) -> Array:
@@ -507,8 +507,8 @@ def _update_caputo_trapezoidal_extrapolation(
 
 
 @advance.register(ExplicitTrapezoidal)
-def _advance_caputo_explicit_trapezoidal(
-    m: ExplicitTrapezoidal[StateFunctionT],
+def _advance_caputo_explicit_trapezoidal[F: StateFunction](
+    m: ExplicitTrapezoidal[F],
     history: ProductIntegrationHistory,
     y: Array,
     dt: Array,
@@ -539,7 +539,9 @@ def _advance_caputo_explicit_trapezoidal(
 
 
 @dataclass(frozen=True)
-class CaputoPredictorCorrectorMethod(CaputoProductIntegrationMethod[StateFunctionT]):
+class CaputoPredictorCorrectorMethod[F: StateFunction](
+    CaputoProductIntegrationMethod[F]
+):
     r"""The Predictor-Corrector discretization of the Caputo derivative.
 
     In their classic forms (see e.g. [Diethelm2002]_), these are methods of
@@ -574,7 +576,7 @@ class CaputoPredictorCorrectorMethod(CaputoProductIntegrationMethod[StateFunctio
 
 
 @dataclass(frozen=True)
-class PECE(CaputoPredictorCorrectorMethod[StateFunctionT]):
+class PECE[F: StateFunction](CaputoPredictorCorrectorMethod[F]):
     """The Predict-Evaluate-Correct-Evaluate (PECE) discretization of the
     Caputo derivative.
 
@@ -607,7 +609,7 @@ class PECE(CaputoPredictorCorrectorMethod[StateFunctionT]):
 
 
 @dataclass(frozen=True)
-class PEC(CaputoPredictorCorrectorMethod[StateFunctionT]):
+class PEC[F: StateFunction](CaputoPredictorCorrectorMethod[F]):
     """The Predict-Evaluate-Correct (PEC) discretization of the Caputo derivative.
 
     This is a predictor-corrector similar to :class:`PECE`, where
@@ -618,8 +620,8 @@ class PEC(CaputoPredictorCorrectorMethod[StateFunctionT]):
 
 
 @advance.register(CaputoPredictorCorrectorMethod)
-def _advance_caputo_predictor_corrector(
-    m: CaputoPredictorCorrectorMethod[StateFunctionT],
+def _advance_caputo_predictor_corrector[F: StateFunction](
+    m: CaputoPredictorCorrectorMethod[F],
     history: ProductIntegrationHistory,
     y: Array,
     dt: float,
@@ -661,7 +663,7 @@ def _advance_caputo_predictor_corrector(
 
 
 @dataclass(frozen=True)
-class ModifiedPECE(CaputoPredictorCorrectorMethod[StateFunctionT]):
+class ModifiedPECE[F: StateFunction](CaputoPredictorCorrectorMethod[F]):
     r"""A modified Predict-Evaluate-Correct-Evaluate (PECE) discretization of the
     Caputo derivative.
 
@@ -675,8 +677,8 @@ class ModifiedPECE(CaputoPredictorCorrectorMethod[StateFunctionT]):
     """
 
 
-def _weights_quadrature_trapezoidal(
-    m: CaputoProductIntegrationMethod[StateFunctionT],
+def _weights_quadrature_trapezoidal[F: StateFunction](
+    m: CaputoProductIntegrationMethod[F],
     t: Array,
     n: int,
     p: int,
@@ -700,8 +702,8 @@ def _weights_quadrature_trapezoidal(
 
 
 @advance.register(ModifiedPECE)
-def _advance_caputo_modified_pece(
-    m: ModifiedPECE[StateFunctionT],
+def _advance_caputo_modified_pece[F: StateFunction](
+    m: ModifiedPECE[F],
     history: ProductIntegrationHistory,
     y: Array,
     dt: float,
@@ -752,7 +754,7 @@ def _advance_caputo_modified_pece(
 
 
 @dataclass(frozen=True)
-class L1(CaputoImplicitProductIntegrationMethod[StateFunctionT]):
+class L1[F: StateFunction](CaputoImplicitProductIntegrationMethod[F]):
     """The first-order implicit L1 discretization of the Caputo derivative.
 
     Note that, unlike the :class:`ForwardEuler` method, the L1 method discretizes
@@ -765,9 +767,9 @@ class L1(CaputoImplicitProductIntegrationMethod[StateFunctionT]):
         return 2.0 - self.largest_derivative_order
 
 
-def _update_caputo_l1(
+def _update_caputo_l1[F: StateFunction](
     dy: Array,
-    m: CaputoProductIntegrationMethod[StateFunctionT],
+    m: CaputoProductIntegrationMethod[F],
     history: ProductIntegrationHistory,
     n: int,
     *,
@@ -799,8 +801,8 @@ def _update_caputo_l1(
 
 
 @advance.register(L1)
-def _advance_caputo_l1(
-    m: L1[StateFunctionT],
+def _advance_caputo_l1[F: StateFunction](
+    m: L1[F],
     history: ProductIntegrationHistory,
     y: Array,
     dt: float,

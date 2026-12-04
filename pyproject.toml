@@ -45,6 +45,7 @@ dependencies = [
     "rich>=13",
     "scipy>=1.7",
     # NOTE: for `TypeIs` (added in 3.13, used in `typing.py`)
+    # NOTE: for `TypeVar` default (added in 3.13, used in `typing.py`)
     "typing-extensions>=4.10",
 ]
 # NOTE: this is only here for readthedocs (keep in sync with the dependency group)

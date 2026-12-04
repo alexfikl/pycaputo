@@ -6,10 +6,10 @@ from __future__ import annotations
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from functools import cached_property, singledispatch
-from typing import TYPE_CHECKING, Any, Generic
+from typing import TYPE_CHECKING, Any
 
-from pycaputo.derivatives import FractionalOperatorT
-from pycaputo.typing import Array, StateFunctionT
+from pycaputo.derivatives import FractionalOperator
+from pycaputo.typing import Array, StateFunction
 
 if TYPE_CHECKING:
     # NOTE: avoid cyclic import
@@ -21,10 +21,10 @@ if TYPE_CHECKING:
 
 
 @dataclass(frozen=True)
-class FractionalDifferentialEquationMethod(
-    ABC,
-    Generic[FractionalOperatorT, StateFunctionT],
-):
+class FractionalDifferentialEquationMethod[
+    D: FractionalOperator,
+    F: StateFunction,
+](ABC):
     r"""A generic method used to solve fractional ordinary differential
     equations (FODE).
 
@@ -43,12 +43,12 @@ class FractionalDifferentialEquationMethod(
     will required additional initial data.
     """
 
-    ds: tuple[FractionalOperatorT, ...]
+    ds: tuple[D, ...]
     """The fractional operators used for each equation."""
     control: Controller
     """An instance describing the discrete time being simulated."""
 
-    source: StateFunctionT
+    source: F
     """Right-hand side source term."""
     y0: tuple[Array, ...]
     """Values used to reconstruct the required initial conditions."""
@@ -127,8 +127,8 @@ class FractionalDifferentialEquationMethod(
 
 
 @singledispatch
-def evolve(
-    m: FractionalDifferentialEquationMethod[FractionalOperatorT, StateFunctionT],
+def evolve[D: FractionalOperator, F: StateFunction](
+    m: FractionalDifferentialEquationMethod[D, F],
     *,
     history: History[Any] | None = None,
     dtinit: float | None = None,
@@ -150,8 +150,8 @@ def evolve(
 
 
 @singledispatch
-def advance(
-    m: FractionalDifferentialEquationMethod[FractionalOperatorT, StateFunctionT],
+def advance[D: FractionalOperator, F: StateFunction](
+    m: FractionalDifferentialEquationMethod[D, F],
     history: History[Any],
     y: Array,
     dt: float,
@@ -173,8 +173,8 @@ def advance(
 
 
 @singledispatch
-def make_initial_condition(
-    m: FractionalDifferentialEquationMethod[FractionalOperatorT, StateFunctionT],
+def make_initial_condition[D: FractionalOperator, F: StateFunction](
+    m: FractionalDifferentialEquationMethod[D, F],
 ) -> Array:
     """Construct an initial condition for the method *m*."""
     raise NotImplementedError(type(m).__name__)

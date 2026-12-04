@@ -19,7 +19,7 @@ from pycaputo.stepping import (
     evolve,
     make_initial_condition,
 )
-from pycaputo.typing import Array, StateFunctionT
+from pycaputo.typing import Array, StateFunction
 
 from .product_integration import AdvanceResult
 
@@ -35,8 +35,8 @@ log = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
-class AtanganaSeda(
-    FractionalDifferentialEquationMethod[CaputoFabrizioOperator, StateFunctionT]
+class AtanganaSeda[F: StateFunction](
+    FractionalDifferentialEquationMethod[CaputoFabrizioOperator, F]
 ):
     """Discretizations of the :class:`~pycaputo.derivatives.CaputoFabrizioOperator`
     based on the work from [Atangana2021]_.
@@ -77,15 +77,15 @@ class AtanganaSeda(
 
 
 @make_initial_condition.register(AtanganaSeda)
-def _make_initial_condition_caputo_fabrizio_atangana_seda(
-    m: AtanganaSeda[StateFunctionT],
+def _make_initial_condition_caputo_fabrizio_atangana_seda[F: StateFunction](
+    m: AtanganaSeda[F],
 ) -> Array:
     return m.y0[0]
 
 
 @evolve.register(AtanganaSeda)
-def _evolve_caputo_fabrizio_atangana_seda(
-    m: AtanganaSeda[StateFunctionT],
+def _evolve_caputo_fabrizio_atangana_seda[F: StateFunction](
+    m: AtanganaSeda[F],
     *,
     history: ProductIntegrationHistory | None = None,
     dtinit: float | None = None,
@@ -135,7 +135,7 @@ def _evolve_caputo_fabrizio_atangana_seda(
 
 
 @dataclass(frozen=True)
-class AtanganaSeda2(AtanganaSeda[StateFunctionT]):
+class AtanganaSeda2[F: StateFunction](AtanganaSeda[F]):
     """Discretization of the :class:`~pycaputo.derivatives.CaputoFabrizioOperator`
     based on Section 2.3 from [Atangana2021]_.
     """
@@ -148,8 +148,8 @@ class AtanganaSeda2(AtanganaSeda[StateFunctionT]):
 
 
 @advance.register(AtanganaSeda2)
-def _advance_caputo_fabrizio_atangana_seda2(
-    m: AtanganaSeda2[StateFunctionT],
+def _advance_caputo_fabrizio_atangana_seda2[F: StateFunction](
+    m: AtanganaSeda2[F],
     history: ProductIntegrationHistory,
     y: Array,
     dt: float,
@@ -182,7 +182,7 @@ def _advance_caputo_fabrizio_atangana_seda2(
 
 
 @dataclass(frozen=True)
-class AtanganaSeda3(AtanganaSeda[StateFunctionT]):
+class AtanganaSeda3[F: StateFunction](AtanganaSeda[F]):
     """Discretization of the :class:`~pycaputo.derivatives.CaputoFabrizioOperator`
     based on Section 5 from [Atangana2021]_.
 
@@ -198,8 +198,8 @@ class AtanganaSeda3(AtanganaSeda[StateFunctionT]):
 
 
 @advance.register(AtanganaSeda3)
-def _advance_caputo_fabrizio_atangana_seda3(
-    m: AtanganaSeda3[StateFunctionT],
+def _advance_caputo_fabrizio_atangana_seda3[F: StateFunction](
+    m: AtanganaSeda3[F],
     history: ProductIntegrationHistory,
     y: Array,
     dt: float,

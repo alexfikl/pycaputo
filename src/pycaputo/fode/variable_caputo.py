@@ -20,7 +20,7 @@ from pycaputo.stepping import (
     evolve,
     make_initial_condition,
 )
-from pycaputo.typing import Array, StateFunctionT
+from pycaputo.typing import Array, StateFunction
 from pycaputo.utils import cached_on_first_arg
 
 from .product_integration import AdvanceResult
@@ -93,12 +93,10 @@ class Relaxation(Function):
 
 
 @dataclass(frozen=True)
-class VariableExponentialBackwardEuler(
-    FractionalDifferentialEquationMethod[
-        VariableExponentialCaputoDerivative, StateFunctionT
-    ]
+class VariableExponentialBackwardEuler[F: StateFunction](
+    FractionalDifferentialEquationMethod[VariableExponentialCaputoDerivative, F]
 ):
-    source_jac: StateFunctionT | None
+    source_jac: F | None
     r"""Jacobian of
     :attr:`~pycaputo.stepping.FractionalDifferentialEquationMethod.source`.
     By default, :mod:`scipy` is used to provide root finding algorithms, so setting
@@ -176,8 +174,8 @@ class VariableExponentialBackwardEuler(
 
 
 @cached_on_first_arg
-def variable_caputo_backwards_euler_weights(
-    m: VariableExponentialBackwardEuler[StateFunctionT],
+def variable_caputo_backwards_euler_weights[F: StateFunction](
+    m: VariableExponentialBackwardEuler[F],
 ) -> Array:
     from pycaputo.quadrature.variable_riemann_liouville import _gl_scarpi_exp_weights
 
@@ -207,15 +205,15 @@ def variable_caputo_backwards_euler_weights(
 
 
 @make_initial_condition.register(VariableExponentialBackwardEuler)
-def _make_initial_condition_vo_caputo_backward_euler(
-    m: VariableExponentialBackwardEuler[StateFunctionT],
+def _make_initial_condition_vo_caputo_backward_euler[F: StateFunction](
+    m: VariableExponentialBackwardEuler[F],
 ) -> Array:
     return m.y0[0]
 
 
 @advance.register(VariableExponentialBackwardEuler)
-def _advance_vo_caputo_backward_euler(
-    m: VariableExponentialBackwardEuler[StateFunctionT],
+def _advance_vo_caputo_backward_euler[F: StateFunction](
+    m: VariableExponentialBackwardEuler[F],
     history: ProductIntegrationHistory,
     y: Array,
     dt: float,
@@ -240,8 +238,8 @@ def _advance_vo_caputo_backward_euler(
 
 
 @evolve.register(VariableExponentialBackwardEuler)
-def _evolve_vo_caputo_backward_euler(
-    m: VariableExponentialBackwardEuler[StateFunctionT],
+def _evolve_vo_caputo_backward_euler[F: StateFunction](
+    m: VariableExponentialBackwardEuler[F],
     *,
     history: ProductIntegrationHistory | None = None,
     dtinit: float | None = None,
