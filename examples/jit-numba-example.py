@@ -77,7 +77,7 @@ class NumbaPoints:
 # those of the original functions that are getting wrapped.
 
 
-@overload(caputo._caputo_piecewise_constant_integral)
+@overload(caputo._caputo_piecewise_constant_integral)  # ty: ignore[dynamic-function-decorator-return]
 def _(x: Array, alpha: float) -> Callable[..., Array]:
     return caputo._caputo_piecewise_constant_integral
 
@@ -94,7 +94,7 @@ def _(x: Array, alpha: float) -> Callable[..., Array]:
 # stricter in our interface, but many methods expect a callable too..
 
 
-@numba.jit(nopython=True)
+@numba.jit(nopython=True)  # ty: ignore[dynamic-function-decorator-return]
 def diff_numba(f: Array, x: Array, dx: Array, alpha: float) -> Array:
     df = np.empty_like(fx)
     df[0] = np.nan
