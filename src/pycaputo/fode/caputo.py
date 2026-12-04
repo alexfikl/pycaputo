@@ -620,10 +620,26 @@ class PEC[F: StateFunction](CaputoPredictorCorrectorMethod[F]):
     """The Predict-Evaluate-Correct (PEC) discretization of the Caputo derivative.
 
     This is a predictor-corrector similar to :class:`PECE`, where
-    the previous evaluation of the predictor is used to avoid an additional
+    the evaluation at the predictor is reused to avoid an additional
     right-hand side call. Like the PECE method, the corrector step can be
     repeated multiple times for improved error results.
+
+    Since the right-hand side is stored at the predictor, a single corrector
+    iteration is only first-order accurate. Additional corrector iterations
+    recover the order of :class:`PECE` (roughly one iteration behind it). This
+    makes the PEC mode less useful than it is for ODEs, where the single
+    iteration variant maintains the higher order.
     """
+
+    @property
+    @override
+    def order(self) -> float:
+        # NOTE: the source term is stored at the predictor, which is only
+        # first-order accurate, so a single corrector iteration is first order.
+        if self.corrector_iterations == 1:
+            return 1.0
+
+        return super().order
 
 
 @advance.register(CaputoPredictorCorrectorMethod)
