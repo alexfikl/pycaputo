@@ -158,9 +158,7 @@ def fode_factory[D: FractionalOperator](
         fode_factory(caputo.Trapezoidal),
         fode_factory(caputo.ExplicitTrapezoidal),
         fode_factory(caputo.PECE, corrector_iterations=1),
-        # NOTE: PEC stores the source term at the predictor, so with a single
-        # corrector iteration it is only first order. Additional iterations
-        # recover the PECE order (roughly one iteration behind it).
+        # NOTE: PEC with a single corrector iteration it is only first order.
         fode_factory(caputo.PEC, corrector_iterations=1),
         fode_factory(caputo.PEC, corrector_iterations=2),
         fode_factory(caputo.ModifiedPECE, corrector_iterations=1),

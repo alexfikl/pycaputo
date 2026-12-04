@@ -634,8 +634,6 @@ class PEC[F: StateFunction](CaputoPredictorCorrectorMethod[F]):
     @property
     @override
     def order(self) -> float:
-        # NOTE: the source term is stored at the predictor, which is only
-        # first-order accurate, so a single corrector iteration is first order.
         if self.corrector_iterations == 1:
             return 1.0
 
