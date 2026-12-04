@@ -47,8 +47,9 @@ type Float = int | float | np.integer[Any] | np.floating[Any]
 #   optype/numpy/_scalar.py
 
 type Shape = tuple[int, ...]
+"""Allowable array shapes."""
 type ScalarType = np.generic[Any]
-type Scalar = ScalarType | int | float | complex
+"""Allowable array scalar type."""
 
 ShapeT = TypeVar("ShapeT", bound=Shape, default=tuple[Any, ...])
 """An invariant type alias for ``tuple[int, ...]``."""

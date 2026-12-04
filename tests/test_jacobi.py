@@ -181,14 +181,14 @@ def test_jacobi_riemann_liouville_integral() -> None:
     xa = (1 + x) ** alpha
     Phat_ref = [
         # P0
-        xa / poch(alpha, 1),
+        xa / poch(alpha, 1),  # ty: ignore[no-matching-overload]
         # P1
-        xa * (x - alpha) / poch(alpha, 2),
+        xa * (x - alpha) / poch(alpha, 2),  # ty: ignore[no-matching-overload]
         # P2
-        (xa * (alpha**2 + 3 * x**2 - 3 * alpha * x - 1)) / poch(alpha, 3),
+        (xa * (alpha**2 + 3 * x**2 - 3 * alpha * x - 1)) / poch(alpha, 3),  # ty: ignore[no-matching-overload]
         # P3
         xa
-        / poch(alpha, 4)
+        / poch(alpha, 4)  # ty: ignore[no-matching-overload]
         * (
             15 * x**3
             - alpha**3
@@ -199,7 +199,7 @@ def test_jacobi_riemann_liouville_integral() -> None:
         ),
         # P4
         xa
-        / poch(alpha, 5)
+        / poch(alpha, 5)  # ty: ignore[no-matching-overload]
         * (
             9
             + 105 * x**4
@@ -211,7 +211,7 @@ def test_jacobi_riemann_liouville_integral() -> None:
         ),
         # P5
         xa
-        / poch(alpha, 6)
+        / poch(alpha, 6)  # ty: ignore[no-matching-overload]
         * (
             -64 * alpha
             + 20 * alpha**3
@@ -228,7 +228,7 @@ def test_jacobi_riemann_liouville_integral() -> None:
         ),
         # P6
         xa
-        / poch(alpha, 7)
+        / poch(alpha, 7)  # ty: ignore[no-matching-overload]
         * (
             -225
             + 259 * alpha**2
@@ -243,7 +243,7 @@ def test_jacobi_riemann_liouville_integral() -> None:
         ),
         # P7
         xa
-        / poch(alpha, 8)
+        / poch(alpha, 8)  # ty: ignore[no-matching-overload]
         * (
             -(
                 (-6 + alpha)
@@ -315,26 +315,26 @@ def test_jacobi_caputo_derivative() -> None:
         # D1
         0,
         # D2
-        6 * np.sqrt(1 + p.x) / gamma(m - alpha),
+        6 * np.sqrt(1 + p.x) / gamma(m - alpha),  # ty: ignore[no-matching-overload]
         # D3
-        10 * np.sqrt(1 + p.x) * (2 * p.x - 1) / gamma(m - alpha),
+        10 * np.sqrt(1 + p.x) * (2 * p.x - 1) / gamma(m - alpha),  # ty: ignore[no-matching-overload]
         # D4
-        2 * np.sqrt(1 + p.x) * (28 * p.x**2 - 14 * p.x + 3) / gamma(m - alpha),
+        2 * np.sqrt(1 + p.x) * (28 * p.x**2 - 14 * p.x + 3) / gamma(m - alpha),  # ty: ignore[no-matching-overload]
         # D5
         2
         * np.sqrt(1 + p.x)
         * (72 * p.x**3 - 36 * p.x**2 - 8 * p.x - 5)
-        / gamma(m - alpha),
+        / gamma(m - alpha),  # ty: ignore[no-matching-overload]
         # D6
         4
         * np.sqrt(1 + p.x)
         * (88 * p.x**4 - 44 * p.x**3 - 30 * p.x**2 + 4 * p.x + 7)
-        / gamma(m - alpha),
+        / gamma(m - alpha),  # ty: ignore[no-matching-overload]
         # D7
         4
         * np.sqrt(1 + p.x)
         * (208 * p.x**5 - 104 * p.x**4 - 120 * p.x**3 + 34 * p.x**2 + 22 * p.x - 9)
-        / gamma(m - alpha),
+        / gamma(m - alpha),  # ty: ignore[no-matching-overload]
     ]
 
     for n, Dhat in jacobi_caputo_derivative(p, alpha=alpha):

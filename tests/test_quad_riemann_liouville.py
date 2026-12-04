@@ -43,7 +43,7 @@ def qf_test(x: Array, *, alpha: float, mu: float = 3.5) -> Array:
     from scipy.special import gamma, hyp2f1
 
     return np.array(
-        2**-mu * x**alpha * hyp2f1(1, -mu, 1 + alpha, 2 * x) / gamma(1 + alpha)
+        2**-mu * x**alpha * hyp2f1(1, -mu, 1 + alpha, 2 * x) / gamma(1 + alpha)  # ty: ignore[no-matching-overload]
     )
 
 

@@ -6,8 +6,6 @@ Integrate-and-Fire Models
 Interfaces
 ----------
 
-.. autoclass:: pycaputo.integrate_fire.IntegrateFireModelT
-
 .. automodule:: pycaputo.integrate_fire
 
 Perfect Integrate-and-Fire Model

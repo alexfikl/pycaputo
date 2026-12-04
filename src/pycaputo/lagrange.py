@@ -107,7 +107,7 @@ def lagrange_riemann_liouville_integral(
     x = p.x
     dx = p.dx
 
-    dxa = (dx**alpha / gamma(alpha)).reshape(-1, 1)
+    dxa = (dx**alpha / gamma(alpha)).reshape(-1, 1)  # ty: ignore[no-matching-overload]
     A = np.linalg.pinv(vandermonde(xi))
 
     for n in range(1, p.size):

@@ -292,7 +292,6 @@ custom_type_links = {
     "np.integer": ("numpy", "numpy.integer", "class"),
     "np.random.Generator": ("numpy", "numpy.random.Generator", "class"),
     # pycaputo
-    "pycaputo.integrate_fire.base.IntegrateFireModelT": (None, "pycaputo.integrate_fire.IntegrateFireModelT", "obj"),  # ruff:ignore[line-too-long]
 }
 # fmt: on
 

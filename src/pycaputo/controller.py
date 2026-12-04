@@ -361,7 +361,7 @@ def _evaluate_timestep_accept_fixed[D: FractionalOperator, F: StateFunction](
         eps = 5.0 * np.finfo(m.y0[0].dtype).eps
         dt = min(dt, c.tfinal - state["t"]) + eps
 
-    return dt
+    return float(dt)
 
 
 # }}}
@@ -697,7 +697,7 @@ def _evaluate_timestep_accept_integral[D: FractionalOperator, F: StateFunction](
     if c.tfinal is not None:
         dt = min(dt, c.tfinal - state["t"]) + 5.0 * np.finfo(m.y0[0].dtype).eps
 
-    return dt
+    return float(dt)
 
 
 @evaluate_timestep_reject.register(IntegralController)
@@ -716,7 +716,7 @@ def _evaluate_timestep_reject_integral[D: FractionalOperator, F: StateFunction](
         eps = 5.0 * np.finfo(m.y0[0].dtype).eps
         dt = min(dt, c.tfinal - state["t"]) + eps
 
-    return dt
+    return float(dt)
 
 
 # }}}
@@ -798,7 +798,7 @@ def _evaluate_timestep_accept_pi[D: FractionalOperator, F: StateFunction](
         dt = min(dt, c.tfinal - state["t"]) + 5.0 * np.finfo(m.y0[0].dtype).eps
 
     object.__setattr__(c, "eestprev", max(state["eest"], 1.0e-4))
-    return dt
+    return float(dt)
 
 
 @evaluate_timestep_reject.register(ProportionalIntegralController)
@@ -816,7 +816,7 @@ def _evaluate_timestep_reject_pi[D: FractionalOperator, F: StateFunction](
         eps = 5.0 * np.finfo(m.y0[0].dtype).eps
         dt = min(dt, c.tfinal - state["t"]) + eps
 
-    return dt
+    return float(dt)
 
 
 # }}}
@@ -965,7 +965,7 @@ def _evaluate_timestep_accept_jannelli[D: FractionalOperator, F: StateFunction](
         eps = 5.0 * np.finfo(m.y0[0].dtype).eps
         dt = min(dt, c.tfinal - state["t"]) + eps
 
-    return dt
+    return float(dt)
 
 
 @evaluate_timestep_reject.register(JannelliIntegralController)
@@ -987,7 +987,7 @@ def _evaluate_timestep_reject_jannelli[D: FractionalOperator, F: StateFunction](
         eps = 5.0 * np.finfo(m.y0[0].dtype).eps
         dt = min(dt, c.tfinal - state["t"]) + eps
 
-    return dt
+    return float(dt)
 
 
 # }}}

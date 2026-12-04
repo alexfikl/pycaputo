@@ -41,8 +41,8 @@ def df_test(x: Array, *, alpha: float, mu: float = 3.5) -> Array:
             * 2 ** (1 - mu)
             * x ** (1 - alpha)
             * hyp2f1(1, 1 - mu, 2 - alpha, 2 * x)
-            / gamma(2 - alpha)
-            + 2 ** (-mu) * x ** (-alpha) / gamma(1 - alpha)
+            / gamma(2 - alpha)  # ty: ignore[no-matching-overload]
+            + 2 ** (-mu) * x ** (-alpha) / gamma(1 - alpha)  # ty: ignore[no-matching-overload]
         )
 
     if 1 < alpha < 2:
@@ -52,9 +52,9 @@ def df_test(x: Array, *, alpha: float, mu: float = 3.5) -> Array:
             * 2 ** (2 - mu)
             * x ** (2 - alpha)
             * hyp2f1(1, 2 - mu, 3 - alpha, 2 * x)
-            / gamma(3 - alpha)
-            + 2 ** (-mu) * x ** (-alpha) / gamma(1 - alpha)
-            - mu * 2 ** (1 - mu) * x ** (1 - alpha) / gamma(2 - alpha)
+            / gamma(3 - alpha)  # ty: ignore[no-matching-overload]
+            + 2 ** (-mu) * x ** (-alpha) / gamma(1 - alpha)  # ty: ignore[no-matching-overload]
+            - mu * 2 ** (1 - mu) * x ** (1 - alpha) / gamma(2 - alpha)  # ty: ignore[no-matching-overload]
         )
 
     raise ValueError(f"Unsupported order: {alpha}")
