@@ -48,7 +48,7 @@ type Float = int | float | np.integer[Any] | np.floating[Any]
 
 type Shape = tuple[int, ...]
 """Allowable array shapes."""
-type ScalarType = np.generic[Any]
+type ScalarType = np.generic
 """Allowable array scalar type."""
 
 ShapeT = TypeVar("ShapeT", bound=Shape, default=tuple[Any, ...])
