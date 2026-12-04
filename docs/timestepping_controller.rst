@@ -84,7 +84,3 @@ API Reference
 -------------
 
 .. automodule:: pycaputo.controller
-
-.. class:: Array
-
-   See :class:`pycaputo.typing.Array`.
