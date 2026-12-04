@@ -67,20 +67,20 @@ REQUIREMENTS_DIR := ".ci"
 
 [private]
 requirements_build_txt:
-    uv pip compile --upgrade --universal --python-version "3.10" \
+    uv pip compile --upgrade --universal --python-version "3.12" \
         -o {{ REQUIREMENTS_DIR }}/requirements-build.txt \
         {{ REQUIREMENTS_DIR }}/requirements-build.in
 
 [private]
 requirements_test_txt:
-    uv pip compile --upgrade --universal --python-version "3.10" \
+    uv pip compile --upgrade --universal --python-version "3.12" \
         --group test \
         -o {{ REQUIREMENTS_DIR }}/requirements-test.txt \
         pyproject.toml {{ REQUIREMENTS_DIR }}/requirements-git.txt
 
 [private]
 requirements_txt:
-    uv pip compile --upgrade --universal --python-version "3.10" \
+    uv pip compile --upgrade --universal --python-version "3.12" \
         -o requirements.txt pyproject.toml
 
 [doc("Pin dependency versions to requirements.txt")]
