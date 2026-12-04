@@ -1,6 +1,20 @@
 Changelog
 =========
 
+pycaputo 0.11.0 (December 4, 2026)
+----------------------------------
+
+Dependencies
+^^^^^^^^^^^^
+
+* Bumped minimum Python version to 3.12.
+
+Maintenance
+^^^^^^^^^^^
+
+* Fix new ``ruff``, ``ty``, etc. errors.
+* Update docs to new ``sphinx-design`` and optimize SVGs.
+
 pycaputo 0.10.3 (October 24, 2026)
 ----------------------------------
 
