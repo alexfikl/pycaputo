@@ -18,7 +18,7 @@ if TYPE_CHECKING:
 
 log = logging.getLogger(__name__)
 
-# {{{ non-uniform points
+# {{{ points
 
 
 @dataclass(frozen=True)
@@ -74,6 +74,12 @@ class Points:
         return replace(self, a=self.a, b=self.b, x=x)
 
 
+# }}}
+
+
+# {{{ make_stynes_points
+
+
 def make_stynes_points(
     n: int,
     a: float = 0.0,
@@ -120,6 +126,12 @@ def make_stynes_points(
     return Points(a=a, b=b, x=a + (b - a) * x**r)
 
 
+# }}}
+
+
+# {{{ make_stretched_points
+
+
 def make_stretched_points(
     n: int,
     a: float = 0.0,
@@ -152,6 +164,12 @@ def make_stretched_points(
     x = x + strength * (0.5 - x) * (1 - x) * x**2
 
     return Points(a=a, b=b, x=a + (b - a) * x)
+
+
+# }}}
+
+
+# {{{ make_sine_points
 
 
 def make_sine_points(
@@ -347,6 +365,125 @@ def make_jacobi_gauss_lobatto_points(
     w = (b - a) / 2 * wi
 
     return JacobiGaussLobattoPoints(a=a, b=b, x=x, alpha=alpha, beta=beta, w=w)
+
+
+# }}}
+
+
+# {{{ norm
+
+
+def norm(
+    p: Points,
+    x: Array,
+    *,
+    ord: int | float | str | None = None,  # ruff: ignore[builtin-argument-shadowing]
+    axis: int | tuple[int] | None = None,
+    alpha: float = 0.0,
+) -> Array:
+    r"""Evaluate the weighted :math:`\ell^p` norm on the grid *p*.
+
+    .. math::
+
+        \|x\|_{p, \alpha} =
+            \left(\sum_{i=1}^{n-1} \Delta x_i (x_i - a)^\alpha |x_i|^p \right)^{1/p}.
+
+    The first point is ignored, since it corresponds either to a singular boundary
+    value or is the exact initial condition in an approximation.
+
+    :arg ord: order of the norm; supports the same vector norms as
+        :func:`numpy.linalg.norm`.
+    :arg axis: axis along which to compute the norm.
+    :arg alpha: exponent of the singular weight :math:`(x - a)^\alpha`.
+    """
+    if axis is None:
+        if x.ndim != 1:
+            raise ValueError(
+                f"'axis' must be specified for higher-dimensional arrays: {x.shape}"
+            )
+
+        axis = 0
+    elif isinstance(axis, tuple):
+        if len(axis) != 1:
+            raise ValueError(f"'axis' cannot select multiple axes: {axis}")
+
+        axis = axis[0]
+
+    if axis < 0:
+        axis += x.ndim
+
+    if not 0 <= axis < x.ndim:
+        raise ValueError(f"'axis' out of bounds for array with {x.ndim} dimensions")
+
+    if x.shape[axis] != p.size:
+        raise ValueError(
+            f"array 'x' along axis {axis} does not match grid 'p': "
+            f"got {x.shape[axis]} (expected {p.size})"
+        )
+
+    if ord is None:
+        ord = 2  # ruff: ignore[builtin-variable-shadowing]
+
+    if isinstance(ord, str):
+        raise ValueError(f"'ord' has unsupported string value: {ord!r}")
+
+    # drop first index in 'axis', since it contains the singularity
+    index = [slice(None)] * x.ndim
+    index[axis] = slice(1, None)
+    x = np.abs(x[tuple(index)])
+
+    if ord == 0:
+        return np.sum(x != 0, axis=axis)
+
+    if ord == np.inf:
+        return np.max(x, axis=axis)
+
+    if ord == -np.inf:
+        return np.min(x, axis=axis)
+
+    # compute singular weights
+    w = p.dx
+    if alpha != 0:
+        w = w * (p.x[1:] - p.a) ** alpha
+
+    # reshape for broadcasting
+    shape = [1] * x.ndim
+    shape[axis] = p.dx.size
+    w = np.reshape(w, shape)
+
+    result = np.sum(x**ord * w, axis=axis) ** (1.0 / ord)
+    return result
+
+
+def relative_norm(
+    p: Points,
+    x: Array,
+    ref: Array,
+    *,
+    ord: int | float | str | None = None,  # ruff: ignore[builtin-argument-shadowing]
+    axis: int | tuple[int] | None = None,
+    alpha: float = 0.0,
+    eps: float | None = None,
+) -> Array:
+    r"""Evaluate a weighted relative :math:`\ell^p` norm on the grid *p*.
+
+    :arg eps: a tolerance on the norm of *ref*.
+    """
+
+    if eps is None:
+        dtype = np.result_type(x, ref)
+        try:
+            eps = 100.0 * np.finfo(dtype).eps
+        except ValueError:
+            eps = 1.0e-6
+
+    ref_norm = norm(p, ref, ord=ord, axis=axis, alpha=alpha)
+    dif_norm = norm(p, x - ref, ord=ord, axis=axis, alpha=alpha)
+
+    if ref_norm < eps:
+        ref_norm = 1.0
+
+    return dif_norm / ref_norm
 
 
 # }}}
