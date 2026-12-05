@@ -118,12 +118,12 @@ def _evolve_caputo_fabrizio_atangana_seda[F: StateFunction](
         # advance solution
         y, trunc, storage = advance(m, history, y, dt)
 
-        # store solution
-        history.append(t, storage)
-
         # advance iteration
         n += 1
         t += dt
+
+        # store solution
+        history.append(t, storage)
 
         yield StepAccepted(t=t, iteration=n, dt=dt, y=y, eest=0.0, q=1.0, trunc=trunc)
 
