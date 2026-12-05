@@ -186,6 +186,81 @@ def _advance_caputo_fabrizio_atangana_seda2[F: StateFunction](
 # }}}
 
 
+# {{{ ExtrapolatedAtanganaSeda2
+
+
+@dataclass(frozen=True)
+class ExtrapolatedAtanganaSeda2[F: StateFunction](AtanganaSeda2[F]):
+    r"""Explicit second-order variant of :class:`AtanganaSeda2`.
+
+    The non-integral term is evaluated at :math:`t_{k+1}` using a quadratic
+    extrapolation, which restores the second order of the underlying integral
+    rule. The first step uses an explicit predictor-corrector with
+    :attr:`startup_corrector_iterations` iterations.
+    """
+
+    startup_corrector_iterations: int
+    """Number of repetitions of the corrector step in the first time step."""
+
+    if __debug__:
+
+        def __post_init__(self) -> None:
+            super().__post_init__()
+
+            if self.startup_corrector_iterations < 1:
+                raise ValueError(
+                    "'startup_corrector_iterations' must be >= 1:"
+                    f" {self.startup_corrector_iterations}"
+                )
+
+    @property
+    @override
+    def order(self) -> float:
+        return 2.0
+
+
+@advance.register(ExtrapolatedAtanganaSeda2)
+def _advance_caputo_fabrizio_atangana_seda2_extrapolated[F: StateFunction](
+    m: ExtrapolatedAtanganaSeda2[F],
+    history: ProductIntegrationHistory,
+    y: Array,
+    dt: float,
+) -> AdvanceResult:
+    n = len(history)
+    t = history.ts[n - 1] + dt
+
+    alpha = m.alpha
+    M = np.array([d.normalization() for d in m.ds])
+    M1 = (1.0 - alpha) / M
+    M2 = alpha / M
+
+    # NOTE: keep in sync with AtanganaSeda2 -- the n > 1 parts are the same
+
+    f = history.storage[n - 1]
+    if n == 1:
+        # NOTE: explicit predictor-corrector for the first step
+        ynext = y + M1 * f + dt * M2 * f
+        for _ in range(m.startup_corrector_iterations):
+            fnext = m.source(t, ynext)
+            ynext = y + M1 * (fnext - f) + dt * M2 * f
+    elif n == 2:
+        fp = history.storage[n - 2]
+        # NOTE: linear extrapolation for f(t_2, y_2)
+        dy = M1 * (f - fp) + dt * M2 * (1.5 * f - 0.5 * fp)
+        ynext = y + dy
+    else:
+        fp = history.storage[n - 2]
+        fpp = history.storage[n - 3]
+        # NOTE: quadratic extrapolation for f(t_{k+1}, y_{k+1})
+        dy = M1 * (2.0 * f - 3.0 * fp + fpp) + dt * M2 * (1.5 * f - 0.5 * fp)
+        ynext = y + dy
+
+    return AdvanceResult(ynext, np.zeros_like(ynext), m.source(t, ynext))
+
+
+# }}}
+
+
 # {{{ AtanganaSeda3
 
 

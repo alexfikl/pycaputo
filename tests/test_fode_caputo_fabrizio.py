@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import logging
 import pathlib
+from dataclasses import replace
 from functools import partial
 from typing import TYPE_CHECKING, Any
 
@@ -71,6 +72,7 @@ def func_source(
     ("method", "order"),
     [
         ("AtanganaSeda2", 1.0),
+        ("ExtrapolatedAtanganaSeda2", 2.0),
         ("AtanganaSeda3", 1.0),
     ],
 )
@@ -85,31 +87,42 @@ def test_atangana_seda(method: str, order: float, alpha: float) -> None:
 
     eoc = EOCRecorder(order=order)
 
+    from pycaputo.controller import make_fixed_controller
+
+    tstart, tfinal = 0.0, 1.75 * np.pi
+    control = make_fixed_controller(tfinal, tstart=tstart, tfinal=tfinal)
+
+    m: caputo_fabrizio.AtanganaSeda[Any]
+    if method == "AtanganaSeda2":
+        m = caputo_fabrizio.AtanganaSeda2(
+            ds=(d,),
+            control=control,
+            source=partial(func_source, alpha=alpha, t0=tstart),
+            y0=(func(tstart),),
+        )
+    elif method == "ExtrapolatedAtanganaSeda2":
+        m = caputo_fabrizio.ExtrapolatedAtanganaSeda2(
+            ds=(d,),
+            control=control,
+            source=partial(func_source, alpha=alpha, t0=tstart),
+            y0=(func(tstart),),
+            startup_corrector_iterations=1,
+        )
+    elif method == "AtanganaSeda3":
+        m = caputo_fabrizio.AtanganaSeda3(
+            ds=(d,),
+            control=control,
+            source=partial(func_source, alpha=alpha, t0=tstart),
+            y0=(func(tstart),),
+        )
+    else:
+        raise ValueError(f"Unsupported method: '{method}'")
+
+    from pycaputo.stepping import evolve
+
     for h in 2.0 ** (-np.arange(5, 9)):
-        from pycaputo.controller import make_fixed_controller
-
-        tstart, tfinal = 0.0, 1.75 * np.pi
         control = make_fixed_controller(float(h), tstart=tstart, tfinal=tfinal)
-
-        m: caputo_fabrizio.AtanganaSeda[Any]
-        if method == "AtanganaSeda2":
-            m = caputo_fabrizio.AtanganaSeda2(
-                ds=(d,),
-                control=control,
-                source=partial(func_source, alpha=alpha, t0=tstart),
-                y0=(func(tstart),),
-            )
-        elif method == "AtanganaSeda3":
-            m = caputo_fabrizio.AtanganaSeda3(
-                ds=(d,),
-                control=control,
-                source=partial(func_source, alpha=alpha, t0=tstart),
-                y0=(func(tstart),),
-            )
-        else:
-            raise ValueError(f"Unsupported method: '{method}'")
-
-        from pycaputo.stepping import evolve
+        m = replace(m, control=control)
 
         ts = []
         ys = []
