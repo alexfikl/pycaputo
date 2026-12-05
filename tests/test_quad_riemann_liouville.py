@@ -12,6 +12,7 @@ import numpy as np
 import numpy.linalg as la
 import pytest
 
+from pycaputo.grid import relative_norm
 from pycaputo.quadrature import quad, riemann_liouville, variable_riemann_liouville
 from pycaputo.utils import get_environ_bool, set_recommended_matplotlib
 
@@ -117,7 +118,7 @@ def test_riemann_liouville_quad(
         qf_ref = qf_test(p.x, alpha=alpha)
 
         h = np.max(p.dx)
-        e = la.norm(qf_num[1:] - qf_ref[1:]) / la.norm(qf_ref[1:])
+        e = relative_norm(p, qf_num, qf_ref)
         eoc.add_data_point(h, e)
         log.info("n %4d h %.5e e %.12e", n, h, e)
 
@@ -192,7 +193,7 @@ def test_riemann_liouville_quad_spectral(
         qf_ref = qf_test(p.x, alpha=alpha)
 
         h = np.max(p.dx)
-        e = la.norm(qf_num[1:] - qf_ref[1:]) / la.norm(qf_ref[1:])
+        e = relative_norm(p, qf_num, qf_ref)
         eoc.add_data_point(h, e)
         log.info("n %4d h %.5e e %.12e", n, h, e)
 
@@ -256,7 +257,7 @@ def test_riemann_liouville_spline(
         qf_ref = qf_test(p.x, alpha=alpha)
 
         h = np.max(p.dx)
-        e = la.norm(qf_num[1:] - qf_ref[1:]) / la.norm(qf_ref[1:])
+        e = relative_norm(p, qf_num, qf_ref)
         eoc.add_data_point(h, e)
         log.info("n %4d h %.5e e %.12e", n, h, e)
 
@@ -349,7 +350,7 @@ def test_riemann_liouville_diffusive(
         qf_num = quad(meth, f_test, p)
 
         h = 1.0 / quad_order
-        e = la.norm(qf_num[1:] - qf_ref[1:]) / la.norm(qf_ref[1:])
+        e = relative_norm(p, qf_num, qf_ref)
         eoc.add_data_point(h, e)
         log.info("n %4d h %.5e e %.12e", n, h, e)
 
@@ -473,7 +474,7 @@ def test_variable_riemann_liouville(alpha: tuple[float, float], c: float) -> Non
         qf_ref = qf_test(p.x)
 
         h = np.max(p.dx)
-        e = la.norm(qf_num[1:] - qf_ref[1:]) / la.norm(qf_ref[1:])
+        e = relative_norm(p, qf_num, qf_ref)
         eoc.add_data_point(h, e)
         log.info("n %4d h %.5e e %.12e", n, h, e)
 

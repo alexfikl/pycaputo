@@ -6,10 +6,10 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 import numpy as np
-import numpy.linalg as la
 import pytest
 
 from pycaputo.differentiation import caputo, diff
+from pycaputo.grid import relative_norm
 
 if TYPE_CHECKING:
     from pytest_benchmark.fixture import BenchmarkFixture
@@ -74,7 +74,7 @@ def test_caputo_diff(name: str, grid_type: str, benchmark: BenchmarkFixture) -> 
         for _ in range(32):
             df_test = diff(meth, f_test, p)
 
-        error = la.norm(df_test[1:] - df_ref[1:]) / la.norm(df_ref[1:])
+        error = relative_norm(p, df_test, df_ref)
         assert error < 1.0e-2
 
     benchmark.extra_info["alpha"] = alpha
