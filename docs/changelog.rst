@@ -1,6 +1,27 @@
 Changelog
 =========
 
+pycaputo TBD (TBD)
+------------------
+
+Features
+^^^^^^^^
+
+* Add a fixed ``ExtrapolatedAtanganaSeda2`` method that achieves the expected
+  second-order convergence.
+
+Fixes
+^^^^^
+
+* Fix the history term for ``AtanganaSeda`` methods.
+* Clarify that the PEC method is first-order for the fractional case
+  (unlike the integer case).
+* Clarify that the L2 method is first-order as well. Only the L2C method
+  achieves order ``3 - alpha``.
+* Clarify that the ``AtanganaSeda2`` and ``AtanganaSeda3`` methods are first-order
+  for all fractional orders due to the use of first-order extrapolation. The
+  derivation in [Atangana2021]_ is not correct here.
+
 pycaputo 0.11.0 (December 4, 2026)
 ----------------------------------
 
