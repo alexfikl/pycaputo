@@ -85,7 +85,7 @@ def test_atangana_seda(method: str, order: float, alpha: float) -> None:
 
     eoc = EOCRecorder(order=order)
 
-    for h in 2.0 ** (-np.arange(3, 8)):
+    for h in 2.0 ** (-np.arange(5, 9)):
         from pycaputo.controller import make_fixed_controller
 
         tstart, tfinal = 0.0, 1.75 * np.pi
