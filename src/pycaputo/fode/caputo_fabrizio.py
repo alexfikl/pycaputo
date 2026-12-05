@@ -138,15 +138,20 @@ def _evolve_caputo_fabrizio_atangana_seda[F: StateFunction](
 
 @dataclass(frozen=True)
 class AtanganaSeda2[F: StateFunction](AtanganaSeda[F]):
-    """Discretization of the :class:`~pycaputo.derivatives.CaputoFabrizioOperator`
+    r"""Discretization of the :class:`~pycaputo.derivatives.CaputoFabrizioOperator`
     based on Section 2.3 from [Atangana2021]_.
+
+    .. warning::
+
+        This method is first order as published in [Atangana2021]. The non-integral
+        term is evaluated at :math:`t_k` instead of :math:`t_{k+1}`, giving an
+        :math:`O(\Delta t)` error. The :math:`O(\Delta t^3)` bound in Section 2.3.1
+        is local and only covers the integral remainder.
     """
 
     @property
     @override
     def order(self) -> float:
-        # FIXME: this should be higher order (see Section 2.3.1 in [Atangana2021]),
-        # but there do not seem to be any convergence tests to verify that.
         return 1.0
 
 
@@ -186,18 +191,23 @@ def _advance_caputo_fabrizio_atangana_seda2[F: StateFunction](
 
 @dataclass(frozen=True)
 class AtanganaSeda3[F: StateFunction](AtanganaSeda[F]):
-    """Discretization of the :class:`~pycaputo.derivatives.CaputoFabrizioOperator`
+    r"""Discretization of the :class:`~pycaputo.derivatives.CaputoFabrizioOperator`
     based on Section 5 from [Atangana2021]_.
 
     This method is implemented in the ``AS_Method_for_Chaotic_with_CF_Fractional.m``
-    code snippet shown in the Appendix. It is a higher-order method compared to
-    :class:`AtanganaSeda2`.
+    code snippet shown in the Appendix. It uses the third-order integral
+    quadrature from Eq. (5.12) together with the Euler/AB2 start-up.
+
+    .. warning::
+
+        The method is first order as published. It shares the lagged non-integral
+        term of :class:`AtanganaSeda2`, so the higher-order quadrature does not
+        change the global order.
     """
 
     @property
     @override
     def order(self) -> float:
-        # FIXME: this should be higher order (see Section 5.1 in [Atangana2021])
         return 1.0
 
 
