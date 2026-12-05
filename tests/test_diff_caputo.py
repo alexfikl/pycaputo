@@ -109,7 +109,6 @@ def make_method_from_name(
         order = 2 - alpha
     elif name == "L2":
         meth = caputo.L2(alpha=alpha)
-        # FIXME: this is wrong
         order = 1.0
     elif name == "L2C":
         meth = caputo.L2C(alpha=alpha)
