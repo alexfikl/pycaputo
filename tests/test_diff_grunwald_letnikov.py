@@ -8,11 +8,11 @@ import pathlib
 from typing import TYPE_CHECKING
 
 import numpy as np
-import numpy.linalg as la
 import pytest
 
 from pycaputo.differentiation import diff
 from pycaputo.differentiation import grunwald_letnikov as gl
+from pycaputo.grid import relative_norm
 from pycaputo.utils import get_environ_bool, set_recommended_matplotlib
 
 if TYPE_CHECKING:
@@ -108,7 +108,7 @@ def test_grunwald_letnikov(
         df_ref = df_test(p.x, alpha=alpha)
 
         h = np.max(p.dx)
-        e = la.norm(df_num[1:] - df_ref[1:]) / la.norm(df_ref[1:])
+        e = relative_norm(p, df_num, df_ref)
         eoc.add_data_point(h, e)
         log.info("n %4d h %.5e e %.12e", n, h, e)
 

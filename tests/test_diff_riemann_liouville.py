@@ -8,10 +8,10 @@ import pathlib
 from typing import TYPE_CHECKING
 
 import numpy as np
-import numpy.linalg as la
 import pytest
 
 from pycaputo.differentiation import diff, riemann_liouville
+from pycaputo.grid import relative_norm
 from pycaputo.utils import get_environ_bool, set_recommended_matplotlib
 
 if TYPE_CHECKING:
@@ -114,7 +114,7 @@ def test_riemann_liouville_lmethods(
         df_ref = df_test(p.x, alpha=alpha)
 
         h = np.max(p.dx)
-        e = la.norm(df_num[1:] - df_ref[1:]) / la.norm(df_ref[1:])
+        e = relative_norm(p, df_num, df_ref, alpha=2 * alpha)
         eoc.add_data_point(h, e)
         log.info("n %4d h %.5e e %.12e", n, h, e)
 
@@ -133,9 +133,7 @@ def test_riemann_liouville_lmethods(
         filename = f"test_rl_{meth.name}_{alpha}"
         savefig(fig, TEST_DIRECTORY / filename, normalize=True)
 
-    # FIXME: the L2 methods do not behave as expected, but they're doing better
-    # so maybe shouldn't complain too much
-    assert order - 0.25 < eoc.estimated_order < order + 1.5
+    assert order - 0.25 < eoc.estimated_order < order + 0.25
 
 
 # }}}

@@ -13,6 +13,7 @@ import numpy.linalg as la
 import pytest
 
 from pycaputo.differentiation import caputo, diff
+from pycaputo.grid import relative_norm
 from pycaputo.utils import get_environ_bool, set_recommended_matplotlib
 
 if TYPE_CHECKING:
@@ -205,7 +206,7 @@ def test_caputo_lmethods(
         df_ref = df_test(p_ref.x, alpha=alpha)
 
         h = np.max(p.dx)
-        e = la.norm(df_num[1:] - df_ref[1:]) / la.norm(df_ref[1:])
+        e = relative_norm(p_ref, df_num, df_ref)
         eoc.add_data_point(h, e)
         log.info("n %4d h %.5e e %.12e", n, h, e)
 
@@ -275,7 +276,7 @@ def test_caputo_spectral(
         df_ref = df_test(p.x, alpha=alpha)
 
         h = np.max(p.dx)
-        e = la.norm(df_num[1:] - df_ref[1:]) / la.norm(df_ref[1:])
+        e = relative_norm(p, df_num, df_ref)
         eoc.add_data_point(h, e)
         log.info("n %4d h %.5e e %.12e", n, h, e)
 
@@ -346,7 +347,7 @@ def test_caputo_diffusive(
         df_num = diff(meth, f_test, p)
 
         h = 1.0 / quad_order
-        e = la.norm(df_num[1:] - df_ref[1:]) / la.norm(df_ref[1:])
+        e = relative_norm(p, df_num, df_ref)
         eoc.add_data_point(h, e)
         log.info("n %4d h %.5e e %.12e", n, h, e)
 
@@ -493,9 +494,9 @@ def test_caputo_vs_differint(
     df_num = diff(meth, f_test, p)
     df_num_di = diff(differint_meth, f_test, p)
 
-    error_vs_ref = la.norm(df_num[1:] - df_ref[1:]) / la.norm(df_ref[1:])
-    error_di_vs_ref = la.norm(df_num_di[1:] - df_ref[1:]) / la.norm(df_ref[1:])
-    error_vs_di = la.norm(df_num[1:] - df_num_di[1:]) / la.norm(df_num_di[1:])
+    error_vs_ref = relative_norm(p, df_num, df_ref)
+    error_di_vs_ref = relative_norm(p, df_num_di, df_ref)
+    error_vs_di = relative_norm(p, df_num, df_num_di)
 
     log.info(
         "error: vs ref %.12e vs differint %.12e (differint vs ref %.12e)",
@@ -614,7 +615,7 @@ def test_caputo_consistency(
     df = diff(meth, fx, p)
     df_mat = W_mat @ fx
 
-    error = la.norm(df[1:] - df_mat[1:]) / la.norm(df_mat[1:])
+    error = relative_norm(p, df, df_mat)
     log.info("diff vs differentiation_matrix")
     log.info("   error %.12e", error)
     assert error < 1.0e-12
