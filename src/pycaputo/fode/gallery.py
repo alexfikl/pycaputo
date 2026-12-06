@@ -934,14 +934,15 @@ class HodgkinHuxleyParameter(ABC):
     def from_name(cls, name: str) -> HodgkinHuxleyParameter:
         """Get a parameter set from a given paper.
 
-        * Sets named ``NagySetXX`` from [Nagy2014]_. Currently only a single set
-          of parameters is available.
+        * ``HodgkinHuxley``: default parameter set.
+        * Sets named ``NagyFigureXX`` from [Nagy2014]_. Currently only a single
+          set of parameters is available.
         """
 
-        if name in HODGKIN_HUXLEY_PARAMETERS:
-            return HODGKIN_HUXLEY_PARAMETERS[name]
+        if (p := HODGKIN_HUXLEY_PARAMETERS.get(name)) is not None:
+            return p
 
-        return HodgkinHuxleyParameter.from_name(name)
+        raise ValueError(f"unknown parameter set: {name!r}")
 
 
 @dataclass(frozen=True)
