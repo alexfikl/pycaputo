@@ -870,16 +870,16 @@ class HodgkinHuxleyParameter(ABC):
 
         def __post_init__(self) -> None:
             if self.C <= 0.0:
-                raise ValueError(f"Capacitance 'C' most be positive: {self.C}")
+                raise ValueError(f"Capacitance 'C' must be positive: {self.C}")
 
             if self.g_Na <= 0.0:
-                raise ValueError(f"Conductance 'g_Na' most be positive: {self.g_Na}")
+                raise ValueError(f"Conductance 'g_Na' must be positive: {self.g_Na}")
 
             if self.g_K <= 0.0:
-                raise ValueError(f"Conductance 'g_K' most be positive: {self.g_K}")
+                raise ValueError(f"Conductance 'g_K' must be positive: {self.g_K}")
 
             if self.g_L <= 0.0:
-                raise ValueError(f"Conductance 'g_L' most be positive: {self.g_L}")
+                raise ValueError(f"Conductance 'g_L' must be positive: {self.g_L}")
 
     def get_steady_state(self, V0: float) -> tuple[float, float, float]:
         r"""For each variable, the steady state is achieved with
@@ -1662,16 +1662,16 @@ class MorrisLecarParameter(ABC):
 
         def __post_init__(self) -> None:
             if self.C <= 0.0:
-                raise ValueError(f"Capacitance 'C' most be positive: {self.C}")
+                raise ValueError(f"Capacitance 'C' must be positive: {self.C}")
 
             if self.g_Ca <= 0.0:
-                raise ValueError(f"Conductance 'g_Ca' most be positive: {self.g_Ca}")
+                raise ValueError(f"Conductance 'g_Ca' must be positive: {self.g_Ca}")
 
             if self.g_K <= 0.0:
-                raise ValueError(f"Conductance 'g_K' most be positive: {self.g_K}")
+                raise ValueError(f"Conductance 'g_K' must be positive: {self.g_K}")
 
             if self.g_L <= 0.0:
-                raise ValueError(f"Conductance 'g_L' most be positive: {self.g_L}")
+                raise ValueError(f"Conductance 'g_L' must be positive: {self.g_L}")
 
     @abstractmethod
     def m_inf(self, V: float) -> float:
