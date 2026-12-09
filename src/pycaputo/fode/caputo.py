@@ -170,7 +170,11 @@ def _quadrature_l1_weights[F: StateFunction](
     s = (t - ts).reshape(-1, 1)
     dt = np.diff(ts).reshape(-1, 1)
 
-    omega = (s[:-1] ** (1 - alpha) - s[1:] ** (1 - alpha)) / g2m / dt
+    # NOTE: computing the difference of powers directly is unstable for the first
+    # (very small) steps of a graded mesh: `s[1:]` and `s[:-1]` can round to the
+    # same value. Use `s[k + 1] = s[k] - dt[k]` and expm1 to avoid cancellation.
+    r = dt / s[:-1]
+    omega = s[:-1] ** (1 - alpha) * (-np.expm1((1 - alpha) * np.log1p(-r))) / g2m / dt
     return omega
 
 
