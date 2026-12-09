@@ -4,7 +4,7 @@
 from __future__ import annotations
 
 import logging
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import cached_property
 from typing import TYPE_CHECKING, override
 
@@ -13,23 +13,23 @@ import numpy.linalg as la
 
 from pycaputo.controller import FixedController
 from pycaputo.derivatives import VariableExponentialCaputoDerivative
-from pycaputo.history import ProductIntegrationHistory
 from pycaputo.stepping import (
-    FractionalDifferentialEquationMethod,
-    advance,
-    evolve,
-    make_initial_condition,
+    AdvanceResult,
+    HistoryAccumulate,
+    IntegratorState,
+    accumulate_history,
+    accumulate_init,
+    advance_state,
+    make_integrator_state,
 )
 from pycaputo.typing import Array, StateFunction
 from pycaputo.utils import cached_on_first_arg
 
-from .product_integration import AdvanceResult
+from .product_integration import ProductIntegrationMethod
 from .special import Function
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
-
-    from pycaputo.events import Event
+    from pycaputo.history import History, HistoryView
 
 log = logging.getLogger(__name__)
 
@@ -96,7 +96,7 @@ class Relaxation(Function):
 
 @dataclass(frozen=True)
 class VariableExponentialBackwardEuler[F: StateFunction](
-    FractionalDifferentialEquationMethod[VariableExponentialCaputoDerivative, F]
+    ProductIntegrationMethod[VariableExponentialCaputoDerivative, F]
 ):
     source_jac: F | None
     r"""Jacobian of
@@ -122,16 +122,6 @@ class VariableExponentialBackwardEuler[F: StateFunction](
     @override
     def derivative_order(self) -> tuple[float, ...]:
         return tuple([max(d.alpha) for d in self.ds])
-
-    @override
-    def make_default_history(self) -> ProductIntegrationHistory:
-        nsteps = self.control.nsteps
-        return ProductIntegrationHistory.empty_like(
-            # NOTE: All product integration rules just store the right-hand side
-            # `f`, which are the same size and dtype as `y0`
-            self.y0[0],
-            n=512 if nsteps is None else nsteps,
-        )
 
     # NOTE: this is cleverly copy pasted from CaputoImplicitProductIntegrationMethod
 
@@ -209,82 +199,80 @@ def variable_caputo_backwards_euler_weights[F: StateFunction](
     return omega
 
 
-@make_initial_condition.register(VariableExponentialBackwardEuler)
-def _make_initial_condition_vo_caputo_backward_euler[F: StateFunction](
+@make_integrator_state.register(VariableExponentialBackwardEuler)
+def _make_integrator_state_vo_caputo_backward_euler[F: StateFunction](
     m: VariableExponentialBackwardEuler[F],
-) -> Array:
-    return m.y0[0]
+    history: History | None = None,
+    *,
+    dtinit: float | None = None,
+) -> IntegratorState:
+    c = m.control
+    if not isinstance(c, FixedController):
+        raise TypeError(
+            f"{type(m).__name__!r} only supports a uniform 'FixedController': "
+            f"{type(c).__name__!r}"
+        )
+
+    from pycaputo.fode.product_integration import _make_integrator_state
+
+    state = _make_integrator_state(m, history, dtinit=c.dt)
+    return replace(
+        state,
+        history=state.history.add(state.t, m.source(state.t, state.y)),
+    )
 
 
-@advance.register(VariableExponentialBackwardEuler)
-def _advance_vo_caputo_backward_euler[F: StateFunction](
+@dataclass(frozen=True)
+class VariableExponentialBackwardEulerAccumulate(HistoryAccumulate):
+    n: int
+    """Number of entries in the history at the current iteration."""
+
+
+@accumulate_init.register(VariableExponentialBackwardEuler)
+def _accumulate_init_vo_caputo_backward_euler[F: StateFunction](
     m: VariableExponentialBackwardEuler[F],
-    history: ProductIntegrationHistory,
+    history: History,
+) -> VariableExponentialBackwardEulerAccumulate:
+    value = np.zeros(history.shape, dtype=history.dtype)
+    return VariableExponentialBackwardEulerAccumulate(
+        value,  # ty: ignore[invalid-argument-type]
+        history.size,
+    )
+
+
+@accumulate_history.register(VariableExponentialBackwardEuler)
+def _accumulate_history_vo_caputo_backward_euler[F: StateFunction](
+    m: VariableExponentialBackwardEuler[F],
+    t: float,
+    chunk: HistoryView,
+    acc: VariableExponentialBackwardEulerAccumulate,
+) -> VariableExponentialBackwardEulerAccumulate:
+    omega = variable_caputo_backwards_euler_weights(m)
+    indices = acc.n - (chunk.start + np.arange(chunk.size))
+    value = acc.value + np.einsum("ij,ij->j", omega[indices], chunk.storage)
+
+    return VariableExponentialBackwardEulerAccumulate(value, acc.n)
+
+
+@advance_state.register(VariableExponentialBackwardEuler)
+def _advance_state_vo_caputo_backward_euler[F: StateFunction](
+    m: VariableExponentialBackwardEuler[F],
+    t: float,
     y: Array,
+    acc: VariableExponentialBackwardEulerAccumulate,
     dt: float,
 ) -> AdvanceResult:
-    # set next time step
-    n = len(history)
-    t = history.ts[n] = history.ts[n - 1] + dt
-
     # initialize solution
     # FIXME: VariableExponentialCaputoDerivative only supports 0 < alpha < 1
     # so the initial condition always simplifies to just this
     fnext = m.y0[0].copy()
-
-    # add history
-    omega = variable_caputo_backwards_euler_weights(m)[: n + 1][::-1]
-    fnext += np.einsum("ij,ij->j", omega[:-1], history.storage[:n])
+    fnext += acc.value
 
     # solve `ynext = fac * f(t, ynext) + fnext`
-    ynext = m.solve(t, y, omega[-1], fnext)
+    omega = variable_caputo_backwards_euler_weights(m)
+    ynext = m.solve(t, y, omega[0], fnext)
 
     return AdvanceResult(ynext, np.zeros_like(ynext), m.source(t, ynext))
-
-
-@evolve.register(VariableExponentialBackwardEuler)
-def _evolve_vo_caputo_backward_euler[F: StateFunction](
-    m: VariableExponentialBackwardEuler[F],
-    *,
-    history: ProductIntegrationHistory | None = None,
-    dtinit: float | None = None,
-) -> Iterator[Event]:
-    if history is None:
-        history = m.make_default_history()
-
-    # initialize
-    c = m.control
-    assert isinstance(c, FixedController)
-
-    if dtinit is not None:
-        log.warning("'dtinit' is ignored for fixed step size controller: %g", dtinit)
-    dt = c.dt
-
-    n = 0
-    t = c.tstart
-    y = make_initial_condition(m)
-    history.append(t, m.source(t, y))
-
-    # evolve
-    from pycaputo.events import StepAccepted
-
-    trunc = np.zeros_like(y)
-    yield StepAccepted(t=t, iteration=n, dt=dt, y=y, eest=0.0, q=1.0, trunc=trunc)
-
-    while not c.finished(n, t):
-        # advance solution
-        y, trunc, storage = advance(m, history, y, dt)
-
-        # store solution
-        history.append(t, storage)
-
-        # advance iteration
-        n += 1
-        t += dt
-
-        yield StepAccepted(t=t, iteration=n, dt=dt, y=y, eest=0.0, q=1.0, trunc=trunc)
-
-    return
 
 
 # }}}
