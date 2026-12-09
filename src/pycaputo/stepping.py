@@ -9,15 +9,59 @@ from functools import cached_property, singledispatch
 from typing import TYPE_CHECKING, Any
 
 from pycaputo.derivatives import FractionalOperator
-from pycaputo.typing import Array, StateFunction
+from pycaputo.typing import Array1D, StateFunction
 
 if TYPE_CHECKING:
-    # NOTE: avoid cyclic import
-    from collections.abc import Iterable, Iterator
+    import numpy as np
 
     from pycaputo.controller import Controller
-    from pycaputo.events import Event
-    from pycaputo.history import History
+    from pycaputo.history import History, HistoryView
+
+
+# {{{ FractionalDifferentialEquationMethod
+
+
+@dataclass(frozen=True)
+class IntegratorState:
+    n: int
+    """Current iteration."""
+    t: float
+    """Current time."""
+    dt: float
+    """Time step used to arrive at time :attr:`t`."""
+
+    y: Array1D[np.floating[Any]]
+    """State variable at time :attr:`t`."""
+    history: History
+    """History up to time :attr:`t`."""
+
+    eest: float
+    """Relative error estimate (useful when using adaptive step size)."""
+    q: float
+    """Time step adaptation factor (useful when using adaptive step size)."""
+    trunc: Array1D[np.floating[Any]]
+    """Estimated truncation error (useful when using adaptive step size)."""
+    nrejects: int
+    """Number of rejected time steps (useful when using adaptive step size)."""
+
+
+@dataclass(frozen=True)
+class HistoryAccumulate:
+    """Data used by :func:`accumulate_history`."""
+
+    value: Array1D[np.floating[Any]]
+
+
+@dataclass(frozen=True)
+class AdvanceResult:
+    """Result of :func:`advance_state`."""
+
+    y: Array1D[np.floating[Any]]
+    """Estimated solution at the next time step."""
+    trunc: Array1D[np.floating[Any]]
+    """Estimated truncation error at the next time step."""
+    storage: Array1D[np.floating[Any]]
+    """Array to add to the history storage."""
 
 
 @dataclass(frozen=True)
@@ -50,7 +94,7 @@ class FractionalDifferentialEquationMethod[
 
     source: F
     """Right-hand side source term."""
-    y0: tuple[Array, ...]
+    y0: tuple[Array1D[np.floating[Any]], ...]
     """Values used to reconstruct the required initial conditions."""
 
     if __debug__:
@@ -121,62 +165,62 @@ class FractionalDifferentialEquationMethod[
         mesh that is used. The meaning of the order is therefore not clear.
         """
 
-    @abstractmethod
-    def make_default_history(self) -> History[Any]:
-        """Construct a default history for the method."""
+
+# }}}
+
+
+# {{{ interface
 
 
 @singledispatch
-def evolve[D: FractionalOperator, F: StateFunction](
+def make_integrator_state[D: FractionalOperator, F: StateFunction](
     m: FractionalDifferentialEquationMethod[D, F],
+    history: History | None = None,
     *,
-    history: History[Any] | None = None,
     dtinit: float | None = None,
-) -> Iterator[Event]:
-    """Evolve the fractional-order ordinary differential equation in time.
-
-    :arg m: method used to evolve the FODE.
-    :arg history: a :class:`~pycaputo.history.History` instance that handles
-        checkpointing the necessary state history for the method *m*.
-    :arg dtinit: an initial time step used to start the simulation. If none is
-        provided the controller of the method will be used to estimate it
-        (see :attr:`~pycaputo.stepping.FractionalDifferentialEquationMethod.control`).
-
-    :returns: an :class:`~pycaputo.events.Event` (usually a
-        :class:`~pycaputo.events.StepCompleted`) containing
-        the solution at a time :math:`t`.
-    """
-    raise NotImplementedError(f"'evolve' functionality for '{type(m).__name__}'")
+) -> IntegratorState:
+    """Create the initial :class:`IntegratorState` for the method *m*."""
+    raise NotImplementedError(type(m).__name__)
 
 
 @singledispatch
-def advance[D: FractionalOperator, F: StateFunction](
+def perform_step[D: FractionalOperator, F: StateFunction](
     m: FractionalDifferentialEquationMethod[D, F],
-    history: History[Any],
-    y: Array,
+    state: IntegratorState,
+) -> IntegratorState:
+    """Perform a single accepted time step of the method *m*."""
+    raise NotImplementedError(type(m).__name__)
+
+
+@singledispatch
+def accumulate_init[D: FractionalOperator, F: StateFunction](
+    m: FractionalDifferentialEquationMethod[D, F],
+    history: History,
+) -> HistoryAccumulate:
+    """Initialize the accumulation of the history terms for the method *m*."""
+    raise NotImplementedError(type(m).__name__)
+
+
+@singledispatch
+def accumulate_history[D: FractionalOperator, F: StateFunction](
+    m: FractionalDifferentialEquationMethod[D, F],
+    t: float,
+    chunk: HistoryView,
+    acc: HistoryAccumulate,
+) -> HistoryAccumulate:
+    """Accumulate the history contribution of *chunk* at time *t* into *acc*."""
+    raise NotImplementedError(type(m).__name__)
+
+
+@singledispatch
+def advance_state[D: FractionalOperator, F: StateFunction](
+    m: FractionalDifferentialEquationMethod[D, F],
+    t: float,
+    y: Array1D[np.floating[Any]],
+    acc: HistoryAccumulate,
     dt: float,
-) -> Iterable[Array]:
-    r"""Advance the solution with the *history* by a time step *dt*.
-
-    This function takes ``history[t_s, ... t_n]`` with the history up to the
-    time :math:`t_n` and the time step :math:`\Delta t` used to evolve to the
-    next time:math:`t_{n + 1}`.
-
-    :arg history: the history of all previous time steps.
-    :arg y: state solution from the previous time step.
-    :arg dt: the time step to use to evolve to the next step.
-    :returns: an iterable where the first item is the solution at the next time
-        step and the remaining items contain additional information about the
-        evolution left to the individual methods.
-    """
-    raise NotImplementedError(f"'advance' functionality for '{type(m).__name__}'")
-
-
-@singledispatch
-def make_initial_condition[D: FractionalOperator, F: StateFunction](
-    m: FractionalDifferentialEquationMethod[D, F],
-) -> Array:
-    """Construct an initial condition for the method *m*."""
+) -> AdvanceResult:
+    """Advance the solution *y* to time *t* using the accumulated *acc*."""
     raise NotImplementedError(type(m).__name__)
 
 
