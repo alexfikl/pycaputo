@@ -5,15 +5,17 @@ from __future__ import annotations
 
 import logging
 from abc import ABC, abstractmethod
-from dataclasses import dataclass, field, fields
-from typing import TYPE_CHECKING, Any, Self, override
+from dataclasses import dataclass, field, replace
+from typing import TYPE_CHECKING, Any, NamedTuple, Self, override
 
 import numpy as np
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable
+    from collections.abc import Iterator
 
-    from pycaputo.typing import Array
+    from numpy.typing import DTypeLike
+
+    from pycaputo.typing import Array1D, ArrayND
 
 log = logging.getLogger(__name__)
 
@@ -21,105 +23,212 @@ log = logging.getLogger(__name__)
 # {{{ interface
 
 
-@dataclass(frozen=True)
-class State:
-    """A class the holds the history of the state variables.
+class HistoryView(NamedTuple):
+    """A view of a subset of the history storage."""
 
-    For a simple method, this can be only :math:`(t_n, y_n)` at every time step.
-    However, more complex methods can also checkpoint the right-hand side
-    evaluations or other intermediary calculations.
-    """
+    start: int
+    ts: Array1D[np.floating[Any]]
+    storage: ArrayND[np.floating[Any]]
 
-    def __iter__(self) -> Iterable[Any]:
-        for f in fields(self):
-            yield getattr(self, f.name)
+    @property
+    def size(self) -> int:
+        return self.ts.shape[0]
 
 
-@dataclass(frozen=True)
-class StateInfo:
-    shape: tuple[int, ...]
-    """The shape of the data stored in the history."""
-    dtype: np.dtype[Any]
-    """The :class:`~numpy.dtype` of the data stored in the history."""
+@dataclass(frozen=True, eq=False)
+class History(ABC):
+    """A class handling the history checkpointing of an evolution equation."""
 
-    def empty(self) -> Array:
-        return np.empty(self.shape, dtype=self.dtype)
+    size: int
+    """The amount of time steps that are currently stored."""
 
-    def zeros(self) -> Array:
-        return np.zeros(self.shape, dtype=self.dtype)
+    __hash__ = None
 
+    def __iadd__(
+        self,
+        item: tuple[float | np.floating[Any], ArrayND[np.floating[Any]]],
+    ) -> Self:
+        t, y = item
+        return self.add(t, y)
 
-class History[T](ABC):
-    """A class handling the history checkpointing of an evolution equation.
+    def __bool__(self) -> bool:
+        return self.size > 0
 
-    It essentially acts as a queue from which the items cannot be removed. For
-    inspiration check out :class:`collections.deque`.
-
-    The object itself is a :class:`~collections.abc.Sequence` and implements the
-    required methods.
-
-    .. automethod:: __bool__
-    .. automethod:: __len__
-    .. automethod:: __getitem__
-    """
+    def __len__(self) -> int:
+        return self.size
 
     @property
     @abstractmethod
-    def stateinfo(self) -> StateInfo:
-        """The size of the value stored in the history."""
+    def shape(self) -> tuple[int, ...]:
+        """The shape of the stored data."""
+
+    @property
+    @abstractmethod
+    def dtype(self) -> np.dtype[np.floating[Any]]:
+        """The :class:`~numpy.dtype` of the stored data."""
 
     @abstractmethod
-    def __bool__(self) -> bool:
-        """
-        :returns: *False* if the history is empty and *True* otherwise.
-        """
+    def add(
+        self,
+        t: float | np.floating[Any],
+        y: ArrayND[np.floating[Any]],
+    ) -> Self:
+        """Add a new element to the history.
 
-    @abstractmethod
-    def __len__(self) -> int:
-        """
-        :returns: the number of checkpointed states.
-        """
-
-    @abstractmethod
-    def __getitem__(self, k: int) -> T:
-        """Load a checkpoint from the history.
-
-        :returns: a compound :class:`State` from the *k*-th checkpoint.
-        """
-
-    @abstractmethod
-    def clear(self) -> None:
-        """Remove all items from the history.
-
-        Note that this will only reset relevant counters in the object. If the
-        history is stored on disk, it will not delete the files.
+        Note that adding can reuse buffers, so it should not be called multiple
+        times on the same history object. The history is also automatically
+        grown if it exceeds the current capacity.
         """
 
     @abstractmethod
-    def append(self, t: float, y: Array) -> None:
-        """Add a checkpoint to the current history."""
+    def intervals(
+        self,
+        start: int = 0,
+        stop: int | None = None,
+    ) -> Iterator[HistoryView]:
+        """Iterate over the history in interval chunks.
+
+        The chunk size is implementation defined. The arrays in each chunk are
+        views and should be treated as read-only views.
+        """
 
 
-@dataclass(frozen=True)
-class InMemoryHistory[T](History[T]):
-    """A history with contiguous in-memory storage.
+# }}}
 
-    This storage automatically grows when it exceeds its capacity and allows
-    for easy retrieval of specific time steps. Note that, to resize the arrays
-    no external references to them must exist. For example,
-    ``ts = history.ts[:n]`` will create such a reference and a copy should be
-    made instead if absolutely necessary.
-    """
 
-    storage: Array = field(repr=False)
-    """An array of shape ``(n, ...)`` containing the stored values. Note that
-    this is not necessarily the solution itself, but can be any data that is
-    required for storage in the method.
-    """
-    ts: Array = field(repr=False)
+# {{{ InMemoryHistory
+
+
+@dataclass(frozen=True, eq=False)
+class InMemoryHistory(History):
+    """A class handling the history checkpointing of an evolution equation."""
+
+    size: int
+    """The amount of :attr:`ts` and :attr:`storage` that is currently filled."""
+    ts: Array1D[np.floating[Any]] = field(repr=False)
     """An array of shape ``(n,)`` containing the fixed time steps."""
+    storage: ArrayND[np.floating[Any]] = field(repr=False)
+    """An array of shape ``(n, ...)`` containing the stored values."""
 
-    filled: int = field(default=0, repr=False, init=False)
+    if __debug__:
+
+        def __post_init__(self) -> None:
+            if self.ts.shape != self.storage.shape[:1]:
+                raise ValueError(
+                    f"history capacity does not match: got {self.storage.shape[0]} "
+                    f"(expected {self.ts.shape[0]})"
+                )
+
+            if self.size < 0 or self.size > self.ts.shape[0]:
+                raise ValueError(
+                    "history size is invalid: "
+                    f"got capacity={self.ts.shape[0]} and size={self.size}"
+                )
+
+    __hash__ = None
+
+    @property
+    @override
+    def shape(self) -> tuple[int, ...]:
+        return self.storage.shape[1:]
+
+    @property
+    @override
+    def dtype(self) -> np.dtype[np.floating[Any]]:
+        return self.storage.dtype
+
+    @property
+    def should_grow(self) -> bool:
+        return self.size == self.ts.shape[0]
+
+    def grow(self) -> Self:
+        """Grow the capacity of the in memory history.
+
+        Note that this function always increases the capacity, even if the history
+        is not full. :meth:`add` calls this automatically, so it should not be
+        called unless needed.
+        """
+
+        # NOTE: mostly following the growth pattern of python lists
+        # https://github.com/python/cpython/blob/76bef3832bae64664882e27ecb6f89800a12cf43/Objects/listobject.c#L73
+        new_size = self.ts.shape[0]
+        new_size = new_size + (new_size >> 3) + (3 if new_size < 9 else 6)
+
+        # NOTE: avoiding going through self.empty to keep the ts dtype
+        ts = np.empty(new_size, dtype=self.ts.dtype)
+        ts[: self.size] = self.ts[: self.size]
+
+        storage = np.empty((new_size, *self.shape), dtype=self.storage.dtype)
+        storage[: self.size] = self.storage[: self.size]
+
+        return type(self)(size=self.size, ts=ts, storage=storage)
+
+    @override
+    def add(
+        self,
+        t: float | np.floating[Any],
+        y: ArrayND[np.floating[Any]],
+    ) -> Self:
+        if np.shape(y) != self.shape:
+            raise ValueError(
+                "input shape does not match history: "
+                f"got {np.shape(y)} (expected {self.shape})"
+            )
+
+        result = self
+        if self.should_grow:
+            result = result.grow()
+
+        k = result.size
+        result.ts[k] = t
+        result.storage[k] = y
+
+        return replace(
+            result,
+            ts=result.ts,
+            storage=result.storage,
+            size=result.size + 1,
+        )
+
+    @override
+    def intervals(
+        self,
+        start: int = 0,
+        stop: int | None = None,
+    ) -> Iterator[HistoryView]:
+        start = max(start, 0)
+        stop = self.size if stop is None else min(max(stop, 0), self.size)
+
+        if start >= stop:
+            return
+
+        yield HistoryView(
+            start=start,
+            ts=self.ts[start:stop],
+            storage=self.storage[start:stop],
+        )
+
+
+def make_in_memory_history(
+    capacity: int,
+    shape: tuple[int, ...],
+    *,
+    dtype: DTypeLike | None = None,
+) -> InMemoryHistory:
+    """Create a new empty :class:`InMemoryHistory`.
+
+    :arg capacity: total capacity of the new history.
+    :arg shape: shape of the stored data.
+    :arg dtype: dtype of the stored data.
+    """
+    return InMemoryHistory(
+        size=0,
+        ts=np.empty(capacity, dtype=np.float64),
+        storage=np.empty((capacity, *shape), dtype=dtype),
+    )
+
+
+# }}}
 
     @property
     def capacity(self) -> int:
