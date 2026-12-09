@@ -16,6 +16,8 @@ from pycaputo.derivatives import (
     RiemannLiouvilleDerivative,
     Side,
 )
+from pycaputo.history import History  # ruff: ignore[typing-only-first-party-import]
+from pycaputo.stepping import FractionalDifferentialEquationMethod  # ruff: ignore[typing-only-first-party-import]
 
 logging.getLogger(__name__).addHandler(logging.NullHandler())
 
@@ -24,8 +26,6 @@ if TYPE_CHECKING:
 
     from pycaputo.differentiation import DerivativeMethod
     from pycaputo.grid import Points
-    from pycaputo.history import History
-    from pycaputo.stepping import FractionalDifferentialEquationMethod
     from pycaputo.typing import (
         Array1D,
         Array2D,

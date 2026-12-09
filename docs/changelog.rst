@@ -145,7 +145,7 @@ Breaking Changes
   :mod:`pycaputo.stepping`. Maybe the Caputo classes will cache them in the
   future.
 * All :class:`~pycaputo.stepping.FractionalDifferentialEquationMethod` need to
-  also define :meth:`~pycaputo.stepping.FractionalDifferentialEquationMethod.make_default_history`.
+  also define ``make_default_history``.
 
 Maintenance
 ^^^^^^^^^^^
@@ -329,7 +329,7 @@ Features
 * Rework the hierarchy for the product integration methods and update their
   names. They are now available in :mod:`pycaputo.fode.caputo` only and called
   directly ``ForwardEuler`` (before it was ``CaputoForwardEulerMethod``).
-* Promote events to :mod:`pycaputo.events`. Specific methods can then inherit
+* Promote events to ``pycaputo.events``. Specific methods can then inherit
   from there to return additional information, as required.
 * Add some dataclass helpers, e.g. :func:`~pycaputo.utils.dc_stringify`. All
   numerical methods store their parameters in a dataclass, so these are used

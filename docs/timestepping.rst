@@ -6,10 +6,15 @@ Time Stepping
 This section provides an API reference for the time stepping interface of
 ``pycaputo``. The time stepping has three components
 
-* An **event-based** stepping interface. This consists of a subclass of
-  :class:`~pycaputo.stepping.FractionalDifferentialEquationMethod` that implements
-  :func:`~pycaputo.stepping.evolve` to iterate through the time steps. Each
-  time step returns an :class:`~pycaputo.events.Event` depending on its state.
+* A **method** interface. This consists of a subclass of
+  :class:`~pycaputo.stepping.FractionalDifferentialEquationMethod` together with
+  implementations of the singledispatch functions
+  :func:`~pycaputo.stepping.make_integrator_state`,
+  :func:`~pycaputo.stepping.perform_step`,
+  :func:`~pycaputo.stepping.accumulate_init`,
+  :func:`~pycaputo.stepping.accumulate_history`, and
+  :func:`~pycaputo.stepping.advance_state`. These define how a single time step
+  is taken and how the history is accumulated.
 * A **history** (checkpointing) interface. This consists of a subclass of
   :class:`~pycaputo.history.History` that handles retrieving and storing the
   history for a fractional differential equation. The interface is intentionally

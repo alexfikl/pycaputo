@@ -15,6 +15,7 @@ import numpy.linalg as la
 from scipy.special import gamma
 
 from pycaputo.derivatives import CaputoDerivative
+from pycaputo.history import History, HistoryView  # ruff: ignore[typing-only-first-party-import]
 from pycaputo.stepping import (
     AdvanceResult,
     HistoryAccumulate,
@@ -32,7 +33,6 @@ from .product_integration import (
 
 if TYPE_CHECKING:
     from pycaputo.controller import Controller
-    from pycaputo.history import History, HistoryView
 
 log = logging.getLogger(__name__)
 

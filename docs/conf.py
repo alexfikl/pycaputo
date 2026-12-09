@@ -290,6 +290,7 @@ nitpick_ignore_regex = [
 # fmt: off
 custom_type_links = {
     # numpy
+    "DTypeLike": ("numpy", "numpy.typing.DTypeLike", "obj"),
     "np.complexfloating": ("numpy", "numpy.complexfloating", "class"),
     "np.floating": ("numpy", "numpy.floating", "class"),
     "np.integer": ("numpy", "numpy.integer", "class"),

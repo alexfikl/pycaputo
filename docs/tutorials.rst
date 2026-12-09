@@ -121,9 +121,9 @@ on the interval :math:`[0, 50]` to properly observe the limit cycle behavior. Fo
 Predictor-Corrector schemes, the corrector step can be repeated multiple times,
 but here we choose ``corrector_iterations=1`` to only use a single iteration.
 
-Now that the solver is set up, we can simply evolve the equation time step by
-time step to get all the solutions. This will use the :func:`pycaputo.stepping.evolve`
-iterator as follows
+Now that the solver is set up, we can simply evolve the equation in time. This
+is done with :func:`pycaputo.fracevolve`, which drives the method to its final
+time and returns the solution as follows
 
 .. literalinclude:: ../examples/tutorial-brusselator.py
     :language: python
@@ -226,8 +226,8 @@ step. This can be done using
 
 Having set everything up, we can evolve our equation and gather any relevant data.
 For the adaptive case, we are interested also in showing the behavior of the
-error estimate and the time step in time. Here, we will only gather this information
-for accepted steps.
+error estimate and the time step in time. We drive the method forward with
+:func:`pycaputo.stepping.perform_step`, which only returns accepted steps.
 
 .. literalinclude:: ../examples/tutorial-van-der-pol-adaptive.py
     :language: python
