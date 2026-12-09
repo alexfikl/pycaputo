@@ -230,6 +230,46 @@ def test_caputo_lmethods(
 # }}}
 
 
+# {{{ test_caputo_l1_singular_graded
+
+
+def test_caputo_l1_singular_graded() -> None:
+    r"""
+    Test the L1 method on an optimally graded mesh for a singular function.
+
+    The function :math:`f(x) = x^\alpha` has a singular derivative at zero. On
+    the optimal Stynes graded mesh, the L1 method should recover its full
+    :math:`2 - \alpha` order, provided the weights are computed stably.
+    """
+
+    from math import gamma
+
+    from pycaputo.grid import make_stynes_points
+    from pycaputo.utils import EOCRecorder
+
+    alpha = 0.1
+    order = 2.0 - alpha
+    eoc = EOCRecorder(order=order)
+    meth = caputo.L1(alpha=alpha)
+
+    for n in [32, 64, 128, 256]:
+        p = make_stynes_points(n + 1, 0.0, 1.0, r=None, alpha=alpha)
+        df_num = diff(meth, p.x**alpha, p)
+        df_ref = gamma(1 + alpha)
+
+        h = np.max(p.dx)
+        e = abs(df_num[-1] - df_ref)
+        eoc.add_data_point(h, e)
+        log.info("n %4d h %.5e e %.12e", n, h, e)
+
+    log.info("\n%s", eoc)
+
+    assert order - 0.25 < eoc.estimated_order < order + 0.25
+
+
+# }}}
+
+
 # {{{ test_caputo_spectral
 
 

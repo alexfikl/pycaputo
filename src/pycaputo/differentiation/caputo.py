@@ -87,9 +87,23 @@ def _caputo_piecewise_constant_integral(x: Array, alpha: float) -> Array:
     for :math:`0 \le k \le n - 1`.
     """
 
+    xp = array_namespace(x)
+
     xn = x[-1]
     gamma = math.gamma(2 - alpha)
-    return ((xn - x[:-1]) ** (1 - alpha) - (xn - x[1:]) ** (1 - alpha)) / gamma
+    p = 1 - alpha
+
+    # NOTE: for small intervals, the two powers below are nearly equal and their
+    # difference loses precision. Instead, use
+    # `xn - x[k + 1] = (xn - x[k]) - (x[k + 1] - x[k])` and `expm1` to compute
+    # the difference in a stable manner.
+    s = xn - x[:-1]
+    dx = xp.diff(x)
+    r = dx[:-1] / s[:-1]
+    a = s[:-1] ** p * (-xp.expm1(p * xp.log1p(-r)))
+
+    # NOTE: the last interval has `xn - x[-1] == 0`, so its power vanishes.
+    return xp.concatenate([a, s[-1:] ** p]) / gamma
 
 
 def _caputo_l1_weights(x: Array, dx: Array, n: int, alpha: float) -> Array:
