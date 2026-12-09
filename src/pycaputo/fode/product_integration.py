@@ -4,155 +4,151 @@
 from __future__ import annotations
 
 import logging
-from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, NamedTuple, override
+from dataclasses import dataclass, replace
+from typing import TYPE_CHECKING
 
 import numpy as np
 
 from pycaputo.derivatives import FractionalOperator
-from pycaputo.history import History, ProductIntegrationHistory
 from pycaputo.stepping import (
     FractionalDifferentialEquationMethod,
-    advance,
-    evolve,
-    make_initial_condition,
+    IntegratorState,
+    make_integrator_state,
+    perform_step,
 )
-from pycaputo.typing import Array, StateFunction
+from pycaputo.typing import StateFunction
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
-
-    from pycaputo.events import Event
+    from pycaputo.history import History
 
 log = logging.getLogger(__name__)
-
-
-class AdvanceResult(NamedTuple):
-    """Result of :func:`~pycaputo.stepping.advance` for
-    :class:`ProductIntegrationMethod` subclasses."""
-
-    y: Array
-    """Estimated solution at the next time step."""
-    trunc: Array
-    """Estimated truncation error at the next time step."""
-    storage: Array
-    """Array to add to the history storage."""
 
 
 @dataclass(frozen=True)
 class ProductIntegrationMethod[D: FractionalOperator, F: StateFunction](
     FractionalDifferentialEquationMethod[D, F]
 ):
-    """A generic class of methods based on Product Integration.
-
-    In general, these methods support a variable time step.
-    """
-
-    @override
-    def make_default_history(self) -> ProductIntegrationHistory:
-        nsteps = self.control.nsteps
-        return ProductIntegrationHistory.empty_like(
-            # NOTE: All product integration rules just store the right-hand side
-            # `f`, which are the same size and dtype as `y0`
-            self.y0[0],
-            n=512 if nsteps is None else nsteps,
-        )
+    """A generic class of methods based on Product Integration."""
 
 
-@evolve.register(ProductIntegrationMethod)
-def _evolve_pi[D: FractionalOperator, F: StateFunction](
+@make_integrator_state.register(ProductIntegrationMethod)
+def _make_integrator_state_pi[D: FractionalOperator, F: StateFunction](
     m: FractionalDifferentialEquationMethod[D, F],
+    history: History | None = None,
     *,
-    history: History[Any] | None = None,
     dtinit: float | None = None,
-) -> Iterator[Event]:
+) -> IntegratorState:
+    state = _make_integrator_state(m, history, dtinit=dtinit)
+    return replace(
+        state, history=state.history.add(state.t, m.source(state.t, state.y))
+    )
+
+
+def _make_integrator_state[D: FractionalOperator, F: StateFunction](
+    m: FractionalDifferentialEquationMethod[D, F],
+    history: History | None = None,
+    *,
+    dtinit: float | None = None,
+) -> IntegratorState:
+    from pycaputo.controller import estimate_initial_time_step
+
+    t = m.control.tstart
+    y0 = m.y0[0]
+
+    if dtinit is None:
+        # NOTE: mostly for fixed step size controllers
+        dtinit = getattr(m.control, "dtinit", None)
+
+    if dtinit is None:
+        dt = estimate_initial_time_step(
+            t, y0, m.source, m.smallest_derivative_order, trunc=m.order + 1
+        )
+    else:
+        dt = dtinit
+
+    if history is None:
+        from pycaputo.history import make_in_memory_history
+
+        n = m.control.nsteps or 512
+        history = make_in_memory_history(n, y0.shape, dtype=y0.dtype)
+
+    return IntegratorState(
+        n=0,
+        t=t,
+        dt=dt,
+        y=y0,
+        history=history,
+        eest=0.0,
+        q=0.0,
+        trunc=np.zeros_like(y0),
+        nrejects=0,
+    )
+
+
+@perform_step.register(ProductIntegrationMethod)
+def _perform_step_pi[D: FractionalOperator, F: StateFunction](
+    m: FractionalDifferentialEquationMethod[D, F],
+    state: IntegratorState,
+) -> IntegratorState:
     from pycaputo.controller import (
+        AdaptiveController,
         StepEstimateError,
-        estimate_initial_time_step,
         evaluate_error_estimate,
         evaluate_timestep_accept,
         evaluate_timestep_factor,
         evaluate_timestep_reject,
     )
-    from pycaputo.events import (
-        StepAccepted,
-        StepFailed,
-        StepRejected,
-    )
+    from pycaputo.stepping import accumulate_history, accumulate_init, advance_state
 
-    if history is None:
-        history = m.make_default_history()
-
-    # initialize
     c = m.control
-    n = 0
-    t = c.tstart
+    h = state.history
+    t, dt, yprev = state.t, state.dt, state.y
+    nrejects = 0
 
-    # determine the initial condition
-    yprev = make_initial_condition(m)
+    while True:
+        tnext = t + dt
 
-    # store the initial right-hand side
-    fprev = m.source(t, yprev)
-    storage = history.stateinfo.zeros()
-    storage[tuple(slice(n) for n in fprev.shape)] = fprev
-    history.append(t, storage)
-
-    # determine initial time step
-    if dtinit is None:
-        dt = estimate_initial_time_step(
-            t, yprev, m.source, m.smallest_derivative_order, trunc=m.order + 1
-        )
-    else:
-        dt = dtinit
-
-    yield StepAccepted(
-        t=t,
-        iteration=n,
-        dt=dt,
-        y=yprev,
-        eest=0.0,
-        q=1.0,
-        trunc=np.zeros_like(yprev),
-    )
-
-    while not c.finished(n, t):
-        # evolve solution with current estimate of the time step
-        ynext, trunc, storage = advance(m, history, yprev, dt)
+        # advance solution
+        acc = accumulate_init(m, h)
+        for chunk in h.intervals():
+            acc = accumulate_history(m, tnext, chunk, acc)
+        result = advance_state(m, tnext, yprev, acc, dt)
 
         # determine the next time step
         try:
             # estimate error
-            eest = evaluate_error_estimate(c, m, trunc, ynext, yprev)
+            eest = evaluate_error_estimate(c, m, result.trunc, result.y, yprev)
             accepted = eest <= 1.0
 
             # estimate time step factor using the error
             q = evaluate_timestep_factor(c, m, eest)
 
             # finally estimate a good dt for the next step
-            tmp_state = {"t": t, "n": n, "y": yprev}
+            tmp_state = {"t": t, "n": state.n, "y": yprev}
             if accepted:
                 dtnext = evaluate_timestep_accept(c, m, q, dt, tmp_state)
+                return replace(
+                    state,
+                    n=state.n + 1,
+                    t=tnext,
+                    dt=dtnext,
+                    y=result.y,
+                    history=h.add(tnext, result.storage),
+                    eest=eest,
+                    q=q,
+                    trunc=result.trunc,
+                    nrejects=nrejects,
+                )
             else:
-                dtnext = evaluate_timestep_reject(c, m, q, dt, tmp_state)
+                nrejects += 1
+                dt = evaluate_timestep_reject(c, m, q, dt, tmp_state)
         except StepEstimateError as exc:
-            accepted = False
             log.error("Failed to estimate timestep.", exc_info=exc)
-            yield StepFailed(t=t, iteration=n, reason="Failed to estimate timestep")
-            continue
+            nrejects += 1
 
-        # yield the solution if we got this far
-        if accepted:
-            n += 1
-            t += dt
-            yprev = ynext
-            history.append(t, storage)
+            # NOTE: some fallback for adaptive methods
+            if isinstance(c, AdaptiveController):
+                dt = c.safety_factor * dt
 
-            yield StepAccepted(
-                t=t, iteration=n, dt=dt, y=ynext, eest=eest, q=q, trunc=trunc
-            )
-        else:
-            yield StepRejected(
-                t=t, iteration=n, dt=dt, y=ynext, eest=eest, q=q, trunc=trunc
-            )
-
-        dt = dtnext
+                if nrejects >= c.max_rejects:
+                    raise
