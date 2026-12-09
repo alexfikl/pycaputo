@@ -448,6 +448,10 @@ class ChunkedHistory(History):
         first = True
         for c, (ts, storage) in enumerate(zip(self.ts, self.storage, strict=True)):
             L = c * (chunk_size - 1)
+
+            if c > 0 and stop <= L + 1:
+                break
+
             R = min(L + chunk_size - 1, self.size - 1)
 
             lo = max(start, L)
