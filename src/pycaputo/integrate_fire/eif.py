@@ -9,15 +9,12 @@ from typing import NamedTuple, overload, override
 
 import numpy as np
 
-from pycaputo.history import (
-    ProductIntegrationHistory,  # ruff:ignore[typing-only-first-party-import]
-)
 from pycaputo.integrate_fire.base import (
-    AdvanceResult,
+    IntegrateFireAdvanceResult,
     IntegrateFireMethod,
     IntegrateFireModel,
 )
-from pycaputo.stepping import advance
+from pycaputo.stepping import HistoryAccumulate, advance_state
 from pycaputo.typing import Array  # ruff:ignore[typing-only-first-party-import]
 
 log = logging.getLogger(__name__)
@@ -317,13 +314,14 @@ class CaputoExponentialIntegrateFireL1Method(IntegrateFireMethod[EIFModel]):
         return np.array(V)
 
 
-@advance.register(CaputoExponentialIntegrateFireL1Method)
-def _advance_caputo_eif_l1(
+@advance_state.register(CaputoExponentialIntegrateFireL1Method)
+def _advance_state_caputo_eif_l1(
     m: CaputoExponentialIntegrateFireL1Method,
-    history: ProductIntegrationHistory,
+    t: float,
     y: Array,
+    acc: HistoryAccumulate,
     dt: float,
-) -> AdvanceResult:
+) -> IntegrateFireAdvanceResult:
     from pycaputo.controller import AdaptiveController
     from pycaputo.integrate_fire.base import advance_caputo_integrate_fire_l1
     from pycaputo.integrate_fire.spikes import estimate_spike_time_exp
@@ -331,9 +329,8 @@ def _advance_caputo_eif_l1(
     c = m.control
     assert isinstance(c, AdaptiveController)
 
-    tprev = history.current_time
-    t = tprev + dt
-    result, r = advance_caputo_integrate_fire_l1(m, history, y, dt)
+    tprev = t - dt
+    result, r = advance_caputo_integrate_fire_l1(m, t, y, acc, dt)
 
     model = m.source
     p = model.param
@@ -347,33 +344,34 @@ def _advance_caputo_eif_l1(
         try:
             dts = find_maximum_time_step_lambert(model, t, tprev, y, r)
             trunc = np.zeros_like(y)
-            spiked = np.array(1)
+            spiked = True
         except ValueError:
             # NOTE: if we can't find a maximum time step, just let the adaptive
             # step controller do its thing until it can't anymore
             dts = float(result.dts)
             trunc = np.full_like(y, 1.0e5)
-            spiked = np.array(0)
-            spiked = np.array(int(c.nrejects > c.max_rejects))
+            spiked = bool(c.nrejects > c.max_rejects)
 
-        result = AdvanceResult(
+        result = IntegrateFireAdvanceResult(
             y=ynext,
             trunc=trunc,
-            storage=np.hstack([yprev, ynext]),
+            storage=yprev - y,
             spiked=spiked,
-            dts=np.array(dts),
+            dts=dts,
+            yspike=yprev if spiked else np.empty(0, dtype=y.dtype),
         )
     elif model.spiked(t, result.y) > 0.0:
         yprev = np.array([p.v_peak], dtype=y.dtype)
         ynext = np.array([p.v_reset], dtype=y.dtype)
 
         ts = estimate_spike_time_exp(t, result.y[0], tprev, y[0], p.v_peak)
-        result = AdvanceResult(
+        result = IntegrateFireAdvanceResult(
             y=ynext,
             trunc=np.zeros_like(y),
-            storage=np.hstack([yprev, ynext]),
-            spiked=np.array(1),
-            dts=np.array(ts - tprev),
+            storage=yprev - y,
+            spiked=True,
+            dts=ts - tprev,
+            yspike=yprev,
         )
 
     return result

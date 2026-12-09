@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import logging
 import pathlib
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 import pytest
@@ -15,6 +15,8 @@ from pycaputo.utils import get_environ_bool, set_recommended_matplotlib
 
 if TYPE_CHECKING:
     from pycaputo.controller import Controller
+    from pycaputo.history import History, HistoryView
+    from pycaputo.typing import Array1D, Array2D
 
 TEST_FILENAME = pathlib.Path(__file__)
 TEST_DIRECTORY = TEST_FILENAME.parent
@@ -25,28 +27,90 @@ if ENABLE_VISUAL:
     set_recommended_matplotlib()
 
 
+# {{{ history helpers
+
+
+def make_history_data(
+    n: int,
+    shape: tuple[int, ...],
+    *,
+    rng: np.random.Generator | None = None,
+) -> tuple[Array1D[np.floating[Any]], Array2D[np.floating[Any]]]:
+    if rng is None:
+        rng = np.random.default_rng()
+
+    ts = 0.1 * np.arange(n, dtype=np.float64)
+    ys = rng.random((n, *shape))
+    return ts, ys
+
+
+def fill_history[T: History](
+    history: T,
+    ts: Array1D[np.floating[Any]],
+    ys: Array2D[np.floating[Any]],
+) -> T:
+    for t, y in zip(ts, ys, strict=True):
+        history = history.add(t, y)
+    return history
+
+
+def check_intervals(
+    history: History,
+    ts: Array1D[np.floating[Any]],
+    ys: Array2D[np.floating[Any]],
+    start: int = 0,
+    stop: int | None = None,
+) -> None:
+    stop = history.size if stop is None else stop
+    covered = np.zeros(max(history.size - 1, 0), dtype=np.int64)
+
+    prev: HistoryView | None = None
+    for view in history.intervals(start, stop):
+        assert view.size > 0
+        assert 0 <= view.overlap <= view.size
+        assert np.array_equal(view.ts, ts[view.start : view.start + view.size])
+        assert np.array_equal(view.storage, ys[view.start : view.start + view.size])
+
+        if prev is not None and view.overlap > 0:
+            assert view.overlap <= prev.size
+            assert np.array_equal(
+                view.ts[: view.overlap], prev.ts[prev.size - view.overlap :]
+            )
+            assert np.array_equal(
+                view.storage[: view.overlap],
+                prev.storage[prev.size - view.overlap :],
+            )
+
+        # NOTE: the first `overlap` entries belong to the previous view
+        lo = view.start + max(view.overlap - 1, 0)
+        covered[lo : view.start + view.size - 1] += 1
+        prev = view
+
+    expected = np.zeros(max(history.size - 1, 0), dtype=np.int64)
+    expected[start : stop - 1] = 1
+    assert np.array_equal(covered, expected)
+
+
+# }}}
+
 # {{{ test_history_growth
 
 
 def test_history_growth() -> None:
-    """
-    Test that :class:`ProductIntegrationHistory` can grow its storage accordingly.
-    """
+    from pycaputo.history import make_in_memory_history
 
-    from pycaputo.history import ProductIntegrationHistory
-
-    history = ProductIntegrationHistory.empty(n=32, shape=(2,), dtype=np.float64)
+    history = make_in_memory_history(32, (2,), dtype=np.float64)
 
     nsizes = 512
     sizes = np.empty(nsizes, dtype=np.int64)
     sizes[0] = 1
 
     for i in range(nsizes - 1):
-        if i == history.capacity - 1:
-            history.resize(i + 1)
+        if i == history.ts.shape[0]:
+            history = history.grow()
 
-        sizes[i + 1] = history.capacity
-        assert history.capacity > i
+        sizes[i + 1] = history.ts.shape[0]
+        assert history.ts.shape[0] > i
 
     if not ENABLE_VISUAL:
         return
@@ -68,14 +132,10 @@ def test_history_growth() -> None:
 
 
 def test_history_append() -> None:
-    """
-    Test that :class:`ProductIntegrationHistory` can grow and append items.
-    """
-
-    from pycaputo.history import ProductIntegrationHistory
+    from pycaputo.history import make_in_memory_history
 
     n = 32
-    history = ProductIntegrationHistory.empty(n=16, shape=(2,), dtype=np.float64)
+    history = make_in_memory_history(16, (2,), dtype=np.float64)
     assert not history
 
     dt = 0.1
@@ -84,21 +144,117 @@ def test_history_append() -> None:
     for i in range(n):
         t = i * dt
         y = rng.random(size=2)
-        history.append(t, y)
+        history = history.add(t, y)
 
         assert history
         assert len(history) == i + 1
 
     for i in range(5):
-        r = history[i]
-        assert r.t == i * dt
+        assert history.ts[i] == i * dt
 
-    with pytest.raises(IndexError):
-        r = history[n + 1]
 
-    history.clear()
-    assert not history
-    assert len(history) == 0
+# }}}
+
+
+# {{{ test_history_in_memory_intervals
+
+
+def test_history_in_memory_intervals() -> None:
+    from pycaputo.history import make_in_memory_history
+
+    rng = np.random.default_rng(42)
+
+    n = 32
+    ts, ys = make_history_data(n, (2,), rng=rng)
+
+    # start small on purpose, so the history grows while filling
+    history = make_in_memory_history(4, ys.shape[1:], dtype=ys.dtype)
+    history = fill_history(history, ts, ys)
+
+    assert len(history) == n
+    assert history.shape == ys.shape[1:]
+    assert history.dtype == ys.dtype
+
+    check_intervals(history, ts, ys)
+    for start, stop in [(1, n - 1), (7, 12), (n - 2, n)]:
+        check_intervals(history, ts, ys, start, stop)
+
+
+# }}}
+
+
+# {{{ test_history_limited_memory
+
+
+def test_history_limited_memory() -> None:
+    from pycaputo.history import make_limited_memory_history
+
+    rng = np.random.default_rng(42)
+
+    capacity = 8
+    n = 3 * capacity
+    ts, ys = make_history_data(n, (2,), rng=rng)
+
+    history = make_limited_memory_history(capacity, ys.shape[1:], dtype=ys.dtype)
+    history = fill_history(history, ts, ys)
+
+    assert len(history) == capacity
+    assert history.ts.shape[0] == capacity
+    assert not history.should_grow
+    assert np.array_equal(history.ts, ts[-capacity:])
+    assert np.array_equal(history.storage, ys[-capacity:])
+
+    check_intervals(history, ts[-capacity:], ys[-capacity:])
+    check_intervals(history, ts[-capacity:], ys[-capacity:], 2, capacity)
+    assert [view.start for view in history.intervals()] == [0]
+
+    with pytest.raises(RuntimeError):
+        history.grow()
+
+
+# }}}
+
+
+# {{{ test_history_chunked
+
+
+@pytest.mark.parametrize("chunk_size", [2, 3, 4, 7])
+def test_history_chunked(chunk_size: int) -> None:
+    from pycaputo.history import make_chunked_history
+
+    rng = np.random.default_rng(42)
+
+    # n - 1 is not generally divisible by chunk_size - 1, so the last
+    # chunk is partially filled as well
+    n = 20
+    ts, ys = make_history_data(n, (2,), rng=rng)
+
+    history = make_chunked_history(chunk_size, ys.shape[1:], dtype=ys.dtype)
+    history = fill_history(history, ts, ys)
+
+    assert len(history) == n
+    assert history.chunk_size == chunk_size
+    assert history.capacity >= n
+
+    # every closed interval is covered exactly once, including boundaries
+    check_intervals(history, ts, ys)
+    for start, stop in [
+        (0, n),
+        (1, n - 1),
+        (chunk_size - 1, chunk_size + 2),
+    ]:
+        check_intervals(history, ts, ys, start, stop)
+
+        # the first view has no overlap and later views repeat one point
+        views = list(history.intervals(start, stop))
+        assert views[0].overlap == 0
+        assert all(view.overlap == 1 for view in views[1:])
+
+    # each chunk after the first repeats the previous chunk's last point
+    for c in range(1, len(history.ts)):
+        i = c * (chunk_size - 1)
+        assert history.ts[c][0] == ts[i]
+        assert np.array_equal(history.storage[c][0], ys[i])
 
 
 # }}}
@@ -131,31 +287,37 @@ def _check_fixed_controller_evolution(
         y0=(yprev,),
     )
 
-    from pycaputo.events import StepCompleted
-    from pycaputo.stepping import evolve
+    from pycaputo.history import make_in_memory_history
+    from pycaputo.stepping import make_integrator_state, perform_step
 
     n = 0
     t = c.tstart
-    dt = dtinit
-    for event in evolve(m, dtinit=dtinit):
-        assert isinstance(event, StepCompleted)
+    dtmax = dt = dtinit
 
-        t = event.t
-        n = event.iteration
-        dtnext = event.dt
+    history = make_in_memory_history(
+        int((c.tfinal - c.tstart) / dt), yprev.shape, dtype=yprev.dtype
+    )
+    integrator = make_integrator_state(m, history, dtinit=dt)
+    while not c.finished(integrator.n, integrator.t):
+        integrator = perform_step(m, integrator)
+
+        n = integrator.n
+        t = integrator.t
+        dtnext = integrator.dt
 
         if is_increasing:
             # fmt: off
-            assert dtnext >= min(dt, c.tfinal - event.t), (
+            assert dtnext >= min(dt, c.tfinal - t), (
                 f"[{n:04d}] dt = {dt:.8e} dtnext {dtnext:.8e} error {dt - dtnext:.8e}"
                 )
             # fmt: on
 
         dt = dtnext
+        dtmax = max(dtmax, dt)
 
     # fmt: off
     assert n == c.nsteps, c.nsteps - n
-    assert abs(t - c.tfinal) < rtol * dt, (
+    assert abs(t - c.tfinal) < rtol * dtmax, (
         f"t = {t:.8e} tfinal {c.tfinal:.8e} error {t - c.tfinal:.8e}"
         )
     # fmt: on

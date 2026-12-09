@@ -86,24 +86,9 @@ stepper = caputo_fabrizio.AtanganaSeda3(
     y0=(y0,),
 )
 
-from pycaputo.events import StepCompleted
-from pycaputo.stepping import evolve
+from pycaputo import fracevolve
 
-ts = []
-ys = []
-
-for event in evolve(stepper):
-    assert isinstance(event, StepCompleted)
-    ts.append(event.t)
-    ys.append(event.y)
-
-    log.info(
-        "[%06d] t = %.5e dt = %.5e energy %.5e",
-        event.iteration,
-        event.t,
-        event.dt,
-        np.linalg.norm(event.y),
-    )
+solution = fracevolve(stepper)
 
 # }}}
 
@@ -115,8 +100,8 @@ except ImportError as exc:
     log.warning("'matplotlib' is not available.")
     raise SystemExit(0) from exc
 
-t = np.array(ts)
-y = np.array(ys).T
+t = solution.t
+y = solution.y
 
 from pycaputo.utils import figure, set_recommended_matplotlib
 

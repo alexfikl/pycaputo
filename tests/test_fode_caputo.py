@@ -15,12 +15,12 @@ import pytest
 
 from pycaputo.derivatives import CaputoDerivative, FractionalOperator
 from pycaputo.fode import caputo
-from pycaputo.stepping import FractionalDifferentialEquationMethod, evolve
 from pycaputo.utils import get_environ_bool, set_recommended_matplotlib
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
+    from pycaputo.stepping import FractionalDifferentialEquationMethod
     from pycaputo.typing import Array, StateFunction
 
 TEST_FILENAME = pathlib.Path(__file__)
@@ -180,7 +180,7 @@ def test_fode_caputo[D: FractionalOperator](
     :func:`garrappa2009_solution`.
     """
 
-    from pycaputo.events import StepCompleted, StepFailed
+    from pycaputo import fracevolve
     from pycaputo.utils import BlockTimer, EOCRecorder
 
     eoc = EOCRecorder()
@@ -193,19 +193,11 @@ def test_fode_caputo[D: FractionalOperator](
         dtinit = getattr(m.control, "dt", None)
 
         with BlockTimer(name=m.name) as bt:
-            ts = []
-            ys = []
-            for event in evolve(m, dtinit=dtinit):
-                if isinstance(event, StepFailed):
-                    raise ValueError("Step update failed")
-                elif isinstance(event, StepCompleted):
-                    ts.append(event.t)
-                    ys.append(event.y)
+            result = fracevolve(m, dtinit=dtinit)
+        dt = np.max(np.diff(result.t))
 
-        dt = np.max(np.diff(np.array(ts)))
-
-        y_ref = garrappa2009_solution(ts[-1])
-        error = la.norm(ys[-1] - y_ref) / la.norm(y_ref)
+        y_ref = garrappa2009_solution(result.t[-1])
+        error = la.norm(result.y[0, -1] - y_ref) / la.norm(y_ref)
         log.info("dt %.5f error %.12e (%s)", dt, error, bt)
 
         eoc.add_data_point(dt, error)
@@ -214,9 +206,7 @@ def test_fode_caputo[D: FractionalOperator](
     log.info("\n%s", eoc)
 
     if ENABLE_VISUAL:
-        t = np.array(ts)
-        y = np.array(ys).squeeze()
-        y_ref = np.array([garrappa2009_solution(ti) for ti in t]).squeeze()
+        y_ref = np.array([garrappa2009_solution(ti) for ti in result.t]).squeeze()  # ty: ignore[invalid-argument-type]
 
         from pycaputo.utils import figure
 
@@ -224,8 +214,8 @@ def test_fode_caputo[D: FractionalOperator](
         with figure(TEST_DIRECTORY / filename, normalize=True) as fig:
             ax = fig.gca()
 
-            ax.plot(t, y, label=f"{m.name}")
-            ax.plot(t, y_ref, "k--", label="Reference")
+            ax.plot(result.t, result.y[0], label=f"{m.name}")
+            ax.plot(result.t, y_ref, "k--", label="Reference")
             ax.set_xlabel("$t$")
             ax.set_ylabel("$y$")
             ax.legend()
@@ -254,11 +244,13 @@ def test_fode_caputo[D: FractionalOperator](
         fode_factory(caputo.ModifiedPECE, corrector_iterations=1, nterms=3),
     ],
 )
+@pytest.mark.parametrize("history_type", ["full", "chunked"])
 def test_fode_caputo_system[D: FractionalOperator](
     factory: Callable[
         [tuple[float, ...], int],
         FractionalDifferentialEquationMethod[D, StateFunction],
     ],
+    history_type: str,
 ) -> None:
     """
     Test convergence of the methods for single-order Caputo systems FODEs.
@@ -267,7 +259,8 @@ def test_fode_caputo_system[D: FractionalOperator](
     but different fractional order for each equation.
     """
 
-    from pycaputo.events import StepCompleted, StepFailed
+    from pycaputo import fracevolve
+    from pycaputo.history import make_chunked_history, make_in_memory_history
     from pycaputo.utils import BlockTimer, EOCRecorder
 
     eoc = EOCRecorder()
@@ -278,21 +271,22 @@ def test_fode_caputo_system[D: FractionalOperator](
     alpha = (0.8, 0.7, 0.9)
     for n in [32, 64, 128, 256, 512]:
         m = factory(alpha, n)
+        y0 = m.y0[0]
+
+        if history_type == "full":
+            history = make_in_memory_history(n // 2, y0.shape, dtype=y0.dtype)
+        elif history_type == "chunked":
+            history = make_chunked_history(16, y0.shape, dtype=y0.dtype)
+        else:
+            raise ValueError(f"'history_type' has unsupported value: {history_type!r}")
 
         with BlockTimer(name=m.name) as bt:
-            ts = []
-            ys = []
-            for event in evolve(m):
-                if isinstance(event, StepFailed):
-                    raise ValueError("Step update failed")
-                elif isinstance(event, StepCompleted):
-                    ts.append(event.t)
-                    ys.append(event.y)
+            result = fracevolve(m, history=history)
 
-        dt = np.max(np.diff(np.array(ts)))
+        dt = np.max(np.diff(result.t))
 
-        y_ref = garrappa2009_solution(ts[-1])
-        error = la.norm(ys[-1] - y_ref) / la.norm(y_ref)
+        y_ref = garrappa2009_solution(result.t[-1])
+        error = la.norm(result.y[:, -1] - y_ref) / la.norm(y_ref)
         log.info("dt %.5f error %.12e (%s)", dt, error, bt)
 
         eoc.add_data_point(dt, error)
@@ -330,7 +324,7 @@ def test_singular_caputo_l1(mesh_type: str, alpha: float) -> None:
     mesh.
     """
 
-    from pycaputo.events import StepCompleted, StepFailed
+    from pycaputo import fracevolve
     from pycaputo.utils import BlockTimer, EOCRecorder
 
     if mesh_type == "uniform":
@@ -348,19 +342,12 @@ def test_singular_caputo_l1(mesh_type: str, alpha: float) -> None:
         m = replace(m, source=partial(singular_source, alpha=alpha))
 
         with BlockTimer(name=m.name) as bt:
-            ts = []
-            ys = []
-            for event in evolve(m):
-                if isinstance(event, StepFailed):
-                    raise ValueError("Step update failed")
-                elif isinstance(event, StepCompleted):
-                    ts.append(event.t)
-                    ys.append(event.y)
+            result = fracevolve(m)
 
-        dt = np.max(np.diff(np.array(ts)))
+        dt = np.max(np.diff(result.t))
 
-        y_ref = singular_solution(ts[-1], alpha=alpha)
-        error = la.norm(ys[-1] - y_ref) / la.norm(y_ref)
+        y_ref = singular_solution(result.t[-1], alpha=alpha)
+        error = la.norm(result.y[0, -1] - y_ref) / la.norm(y_ref)
         log.info("dt %.5f error %.12e (%s)", dt, error, bt)
 
         eoc.add_data_point(dt, error)
@@ -368,9 +355,10 @@ def test_singular_caputo_l1(mesh_type: str, alpha: float) -> None:
     log.info("\n%s", eoc)
 
     if ENABLE_VISUAL:
-        t = np.array(ts)
-        y = np.array(ys).squeeze()
-        y_ref = np.array([singular_solution(ti, alpha=alpha) for ti in t]).squeeze()
+        y_ref = np.array([
+            singular_solution(ti, alpha=alpha)  # ty: ignore[invalid-argument-type]
+            for ti in result.t
+        ]).squeeze()
 
         from pycaputo.utils import figure
 
@@ -378,8 +366,8 @@ def test_singular_caputo_l1(mesh_type: str, alpha: float) -> None:
         with figure(TEST_DIRECTORY / filename, normalize=True) as fig:
             ax = fig.gca()
 
-            ax.plot(t, y, label=f"{m.name}")
-            ax.plot(t, y_ref, "k--", label="Reference")
+            ax.plot(result.t, result.y[0], label=f"{m.name}")
+            ax.plot(result.t, y_ref, "k--", label="Reference")
             ax.set_xlabel("$t$")
             ax.set_ylabel("$y$")
             ax.legend()
@@ -409,7 +397,7 @@ def test_variable_order_caputo(
     The tests try to reproduce Table 1 from [Garrappa2023]_.
     """
 
-    from pycaputo.events import StepCompleted
+    from pycaputo import fracevolve
     from pycaputo.utils import BlockTimer, EOCRecorder
 
     order = 1.0
@@ -433,22 +421,17 @@ def test_variable_order_caputo(
         )
 
         with BlockTimer(name=m.name) as bt:
-            ts = []
-            ys = []
-            for event in evolve(m):
-                assert isinstance(event, StepCompleted)
-                ts.append(event.t)
-                ys.append(event.y)
+            result = fracevolve(m)
 
         # FIXME: we are not matching the first-order from [Garrappa2023] and
         # it's not clear why not. `ys[-1]` matches the output of the MATLAB code
         # pretty much exactly, so only y_ref can be wrong here..
         y_ref = func(tfinal - float(h))
-        error = la.norm(ys[-1] - y_ref)
+        error = la.norm(result.y[0, -1] - y_ref)
         log.info(
             "dt %.5f y %.12e y_ref %.12e error %.12e (%s)",
             h,
-            ys[-1].item(),
+            result.y[0, -1].item(),
             la.norm(y_ref),
             error,
             bt,
@@ -459,9 +442,7 @@ def test_variable_order_caputo(
     log.info("\n%s", eoc)
 
     if ENABLE_VISUAL:
-        t = np.array(ts)
-        y = np.array(ys).squeeze()
-        y_ref = np.array([func(ti) for ti in t]).squeeze()
+        y_ref = np.array([func(ti) for ti in result.t]).squeeze()  # ty: ignore[invalid-argument-type]
 
         from pycaputo.utils import figure
 
@@ -469,13 +450,48 @@ def test_variable_order_caputo(
         with figure(TEST_DIRECTORY / filename, normalize=True) as fig:
             ax = fig.gca()
 
-            ax.plot(t, y, label=f"{m.name}")
-            ax.plot(t, y_ref, "k--", label="Reference")
+            ax.plot(result.t, result.y[0], label=f"{m.name}")
+            ax.plot(result.t, y_ref, "k--", label="Reference")
             ax.set_xlabel("$t$")
             ax.set_ylabel("$y$")
             ax.legend()
 
     assert order - 0.2 < eoc.estimated_order < order + 0.5
+
+
+# }}}
+
+
+# {{{ test_variable_order_caputo_chunked_history
+
+
+@pytest.mark.parametrize("chunk_size", [2, 3, 4, 8])
+def test_variable_order_caputo_chunked_history(chunk_size: int) -> None:
+    """Check that a chunked history matches the in-memory history."""
+
+    from pycaputo import fracevolve
+    from pycaputo.controller import make_fixed_controller
+    from pycaputo.derivatives import VariableExponentialCaputoDerivative as D
+    from pycaputo.fode import variable_caputo as vo
+    from pycaputo.history import make_chunked_history
+
+    func = vo.Relaxation(D(alpha=(0.9, 0.5), c=1.0), y0=1.0, omega=1.0)
+    tstart, tfinal = 0.0, 1.0
+
+    control = make_fixed_controller(0.1, tstart=tstart, tfinal=tfinal)
+    m = vo.VariableExponentialBackwardEuler(
+        ds=(func.d,),
+        source=func.source,
+        source_jac=func.source_jac,
+        control=control,
+        y0=(func(tstart),),
+    )
+
+    reference = fracevolve(m, quiet=True)
+    history = make_chunked_history(chunk_size, m.y0[0].shape, dtype=m.y0[0].dtype)
+    result = fracevolve(m, history=history, quiet=True)
+
+    assert np.allclose(result.y, reference.y, rtol=0.0, atol=1.0e-13)
 
 
 # }}}

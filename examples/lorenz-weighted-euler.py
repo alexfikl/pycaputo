@@ -61,24 +61,9 @@ stepper = caputo.WeightedEuler(
     theta=0.5,
 )
 
-from pycaputo.events import StepCompleted
-from pycaputo.stepping import evolve
+from pycaputo import fracevolve
 
-ts = []
-ys = []
-
-for event in evolve(stepper):
-    assert isinstance(event, StepCompleted)
-    ts.append(event.t)
-    ys.append(event.y)
-
-    log.info(
-        "[%06d] t = %.5e dt = %.5e energy %.5e",
-        event.iteration,
-        event.t,
-        event.dt,
-        np.linalg.norm(event.y),
-    )
+solution = fracevolve(stepper)
 
 
 # }}}
@@ -94,7 +79,7 @@ except ImportError as exc:
 from pycaputo.utils import figure, set_recommended_matplotlib
 
 set_recommended_matplotlib()
-y = np.array(ys).T
+y = solution.y
 
 with figure("lorenz-cycle-xy") as fig:
     ax = fig.gca()

@@ -37,19 +37,9 @@ stepper = caputo.VariableExponentialBackwardEuler(
     y0=(func(tstart),),
 )
 
-from pycaputo.events import StepCompleted
-from pycaputo.stepping import evolve
+from pycaputo import fracevolve
 
-ts = []
-ys = []
-
-for event in evolve(stepper):
-    assert isinstance(event, StepCompleted)
-
-    ts.append(event.t)
-    ys.append(event.y)
-
-    log.info("%s energy %.5e", event, np.linalg.norm(event.y))
+solution = fracevolve(stepper)
 
 # }}}
 
@@ -67,7 +57,7 @@ set_recommended_matplotlib()
 with figure("variable-order-caputo-relaxation") as fig:
     ax = fig.gca()
 
-    t = np.array(ts)
+    t = solution.t
     for alpha, c, omega in (
         # FIXME: lambda values are not mentioned in the paper. The ones used in
         # Table 1 do not seem to match the plot at all, so this just guesses
@@ -88,7 +78,7 @@ with figure("variable-order-caputo-relaxation") as fig:
             label=rf"$\alpha_1 = {alpha[0]:.1f}, \alpha_2 = {alpha[1]:.1f}, c = {c:.1f}$",  # ruff:ignore[line-too-long]
         )
 
-    ax.plot(t, np.array(ys).squeeze(), "k--", label="Numerical")
+    ax.plot(t, solution.y[0], "k--", label="Numerical")
     ax.set_xlabel("$t$")
     ax.set_ylabel("$y$")
     ax.set_xlim([tstart, tfinal])

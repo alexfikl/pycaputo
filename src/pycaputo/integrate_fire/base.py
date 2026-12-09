@@ -5,26 +5,31 @@ from __future__ import annotations
 
 import logging
 from abc import ABC, abstractmethod
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import cached_property
-from typing import TYPE_CHECKING, Any, NamedTuple, override
+from typing import TYPE_CHECKING, Any, cast, override
 
 import numpy as np
 from scipy.special import gamma
 
-from pycaputo import events
+from pycaputo import Solution
 from pycaputo.derivatives import CaputoDerivative
-from pycaputo.history import History, ProductIntegrationHistory
+from pycaputo.history import make_in_memory_history
 from pycaputo.stepping import (
+    AdvanceResult,
     FractionalDifferentialEquationMethod,
-    advance,
-    evolve,
-    make_initial_condition,
+    HistoryAccumulate,
+    IntegratorState,
+    accumulate_history,
+    accumulate_init,
+    advance_state,
+    make_integrator_state,
+    perform_step,
 )
-from pycaputo.typing import Array  # ruff:ignore[typing-only-first-party-import]
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from pycaputo.history import History, HistoryView
+    from pycaputo.typing import Array, Array1D, Array2D
 
 log = logging.getLogger(__name__)
 
@@ -76,37 +81,32 @@ class IntegrateFireModel(ABC):
 
 
 @dataclass(frozen=True)
-class StepFailed(events.StepFailed):
-    pass
-
-
-@dataclass(frozen=True)
-class StepAccepted(events.StepAccepted):
+class IntegrateFireAdvanceResult(AdvanceResult):
     spiked: bool
-    """A flag to denote if the current accepted step was due to a spike."""
+    """Flag to denote if the current accepted step was due to a spike."""
+    dts: float
+    """Time step taken by the method in case a spike occurred."""
+    yspike: Array1D[np.floating[Any]]
+    """Pre-reset state at the spike time, or an empty array if no spike occurred."""
 
 
 @dataclass(frozen=True)
-class StepRejected(events.StepRejected):
-    pass
+class IntegrateFireState(IntegratorState):
+    dtinit: float
+    """Initial time step used to restart the evolution after a spike."""
+    spiked: bool
+    """Flag to denote if the last accepted step was due to a spike."""
+    yspike: Array1D[np.floating[Any]]
+    """Pre-reset state at the spike time, or an empty array if no spike occurred."""
 
 
-class AdvanceResult(NamedTuple):
-    """Result of :func:`~pycaputo.stepping.advance` for :class:`IntegrateFireMethod`
-    subclasses.
-    """
-
-    y: Array
-    """Estimated solution at the next time step."""
-    trunc: Array
-    """Estimated truncation error at the next time step."""
-    storage: Array
-    """Array to add to the history storage."""
-
-    spiked: Array
-    """Flag to denote if a spike occurred."""
-    dts: Array
-    """Time step taken by the method in case a spike occurred."""
+@dataclass(frozen=True)
+class IntegrateFireSolution(Solution):
+    spikes: Array1D[np.integer[Any]]
+    """Indices into :attr:`~pycaputo.Solution.t` and
+    :attr:`~pycaputo.Solution.y` at which spikes occurred."""
+    pre_spike_values: Array2D[np.floating[Any]]
+    """Pre-reset states at the spike times, of shape ``(d, spikes.size)``."""
 
 
 @dataclass(frozen=True)
@@ -149,10 +149,6 @@ class IntegrateFireMethod[F: IntegrateFireModel](
         \text{spiked}(t, [V, w]) = V - V_{peak}, \\
         \text{reset}(t, [V, w]) = (V_r, w + b)
         \end{cases}
-
-    for certain coefficients :math:`V_{peak}, V_r` and :math:`b`. These can
-    be very general conditions. The methods implemented here take into account
-    the inherent discontinuity of the solutions to this type of equation.
     """
 
     if __debug__:
@@ -192,195 +188,191 @@ class IntegrateFireMethod[F: IntegrateFireModel](
         """
         raise NotImplementedError(type(self).__name__)
 
-    @override
-    def make_default_history(self) -> ProductIntegrationHistory:
-        # NOTE: all IntegrateFireMethod classes store a `(yn^-, yn^+)` for the
-        # values to the left and right of a discontinuity (i.e. spike).
-        shape = (2 * self.y0[0].size,)
-        dtype = self.y0[0].dtype
-        return ProductIntegrationHistory.empty(shape=shape, dtype=dtype)
 
-
-@make_initial_condition.register(IntegrateFireMethod)
-def _make_initial_condition_caputo[F: IntegrateFireModel](
+@make_integrator_state.register(IntegrateFireMethod)
+def _make_integrator_state_integrate_fire[F: IntegrateFireModel](
     m: IntegrateFireMethod[F],
-) -> Array:
-    return m.y0[0]
-
-
-@evolve.register(IntegrateFireMethod)
-def _evolve_caputo_integrate_fire_l1[F: IntegrateFireModel](
-    m: IntegrateFireMethod[F],
+    history: History | None = None,
     *,
-    history: History[Any] | None = None,
     dtinit: float | None = None,
-) -> Iterator[events.Event]:
+) -> IntegrateFireState:
+    from pycaputo.controller import estimate_initial_time_step
+
+    t = m.control.tstart
+    y0 = m.y0[0]
+
+    if dtinit is None:
+        # NOTE: mostly for fixed step size controllers
+        dtinit = getattr(m.control, "dtinit", None)
+
+    if dtinit is None:
+        dt = estimate_initial_time_step(
+            t, y0, m.source, m.smallest_derivative_order, trunc=m.order + 1
+        )
+    else:
+        dt = dtinit
+
+    if history is None:
+        n = m.control.nsteps or 512
+        history = make_in_memory_history(n, y0.shape, dtype=y0.dtype)
+
+    history = history.add(t, np.zeros_like(y0))
+
+    return IntegrateFireState(
+        n=0,
+        t=t,
+        dt=dt,
+        y=y0,
+        history=history,
+        eest=0.0,
+        q=0.0,
+        trunc=np.zeros_like(y0),
+        nrejects=0,
+        dtinit=dt,
+        spiked=False,
+        yspike=np.empty(0, dtype=y0.dtype),
+    )
+
+
+@accumulate_init.register(IntegrateFireMethod)
+def _accumulate_init_integrate_fire[F: IntegrateFireModel](
+    m: IntegrateFireMethod[F],
+    history: History,
+) -> HistoryAccumulate:
+    return HistoryAccumulate(np.zeros_like(m.y0[0]))
+
+
+@accumulate_history.register(IntegrateFireMethod)
+def _accumulate_history_integrate_fire[F: IntegrateFireModel](
+    m: IntegrateFireMethod[F],
+    t: float,
+    chunk: HistoryView,
+    acc: HistoryAccumulate,
+) -> HistoryAccumulate:
+    from pycaputo.fode.caputo import _quadrature_l1_weights
+
+    omega = _quadrature_l1_weights(m, t, chunk.ts)  # ty: ignore[invalid-argument-type]
+    value = acc.value + np.einsum("ij,ij->j", omega, chunk.storage[1:])
+
+    return HistoryAccumulate(value)
+
+
+@perform_step.register(IntegrateFireMethod)
+def _perform_step_integrate_fire[F: IntegrateFireModel](
+    m: IntegrateFireMethod[F],
+    state: IntegrateFireState,
+) -> IntegrateFireState:
     from pycaputo.controller import (
+        AdaptiveController,
         StepEstimateError,
-        estimate_initial_time_step,
         evaluate_error_estimate,
         evaluate_timestep_accept,
         evaluate_timestep_factor,
         evaluate_timestep_reject,
     )
 
-    if history is None:
-        history = m.make_default_history()
-
-    # initialize
     c = m.control
-    n = 0
-    t = c.tstart
+    h = state.history
+    t, dt, yprev = state.t, state.dt, state.y
+    nrejects = 0
 
-    # determine initial condition
-    yprev = make_initial_condition(m)
-    history.append(t, np.hstack([yprev, yprev]))
+    while True:
+        tnext = t + dt
 
-    # determine initial time step
-    if dtinit is None:
-        dtinit = estimate_initial_time_step(
-            t, yprev, m.source, m.smallest_derivative_order, trunc=m.order + 1
+        # advance solution
+        acc = accumulate_init(m, h)
+        for chunk in h.intervals():
+            acc = accumulate_history(m, tnext, chunk, acc)
+        result = cast(
+            "IntegrateFireAdvanceResult", advance_state(m, tnext, yprev, acc, dt)
         )
 
-    dt = dtinit
-    yield StepAccepted(
-        t=t,
-        iteration=n,
-        dt=dt,
-        y=yprev,
-        eest=0.0,
-        q=1.0,
-        trunc=np.zeros_like(yprev),
-        spiked=False,
-    )
-
-    while not c.finished(n, t):
-        # evolve solution with current estimate of the time step
-        result = advance(m, history, yprev, dt)
-
-        assert isinstance(result, AdvanceResult)
-        ynext, trunc, storage = result[:3]
+        if result.spiked:
+            # NOTE: a spike occurred, so we reset everything and restart with
+            # the initial time step
+            tnext = t + result.dts
+            return replace(
+                state,
+                n=state.n + 1,
+                t=tnext,
+                dt=state.dtinit,
+                y=result.y,
+                history=h.add(tnext, result.storage),
+                eest=0.0,
+                q=1.0,
+                trunc=result.trunc,
+                nrejects=nrejects,
+                spiked=True,
+                yspike=result.yspike,
+            )
 
         # determine the next time step
-        if result.spiked:
-            # NOTE: a spike occurred, so we reset everything
-            dtnext = dtinit
-            accepted = True
-            eest = 0.0
-            q = 1.0
-        else:
-            try:
-                # estimate error
-                eest = evaluate_error_estimate(c, m, trunc, ynext, yprev)
-                accepted = eest <= 1.0
+        try:
+            # estimate error
+            eest = evaluate_error_estimate(c, m, result.trunc, result.y, yprev)
+            accepted = eest <= 1.0
 
-                # estimate time step factor using the error
-                q = evaluate_timestep_factor(c, m, eest)
+            # estimate time step factor using the error
+            q = evaluate_timestep_factor(c, m, eest)
 
-                # finally estimate a good dt for the next step
-                tmp_state = {"t": t, "n": n, "y": yprev}
-                if accepted:
-                    dtnext = evaluate_timestep_accept(c, m, q, dt, tmp_state)
-                else:
-                    dtnext = evaluate_timestep_reject(c, m, q, dt, tmp_state)
-            except StepEstimateError as exc:
-                accepted = False
-                dtnext = 1.0e-6
-                log.error("Failed to estimate timestep.", exc_info=exc)
-                yield StepFailed(t=t, iteration=n, reason="Failed to estimate timestep")
-
-        assert dtnext >= 0.0
-
-        # update variables
-        assert result.dts >= 0
-        if eest <= 1.0:
-            dt = float(result.dts)
-
-            n += 1
-            t += dt
-            yprev = ynext
-            history.append(t, storage)
-
-            if result.spiked:
-                # NOTE: if we spiked, also yield the value before the
-                # discontinuity so that the plots look nice!
-                yield StepAccepted(
-                    t=t,
-                    iteration=n,
-                    dt=dt,
-                    y=storage[: ynext.size],
+            # finally estimate a good dt for the next step
+            tmp_state = {"t": t, "n": state.n, "y": yprev}
+            if accepted:
+                dtnext = evaluate_timestep_accept(c, m, q, dt, tmp_state)
+                return replace(
+                    state,
+                    n=state.n + 1,
+                    t=tnext,
+                    dt=dtnext,
+                    y=result.y,
+                    history=h.add(tnext, result.storage),
                     eest=eest,
                     q=q,
-                    trunc=trunc,
-                    spiked=bool(result.spiked),
+                    trunc=result.trunc,
+                    nrejects=nrejects,
+                    spiked=False,
+                    yspike=np.empty(0, dtype=yprev.dtype),
                 )
+            else:
+                nrejects += 1
+                dt = evaluate_timestep_reject(c, m, q, dt, tmp_state)
+        except StepEstimateError as exc:
+            log.error("Failed to estimate timestep.", exc_info=exc)
+            nrejects += 1
 
-                # NOTE: we need to increment the iteration, but not the time
-                # because both values in the spike happen at the same time due
-                # to the discontinuity
-                n += 1
+            # NOTE: some fallback for adaptive methods
+            if isinstance(c, AdaptiveController):
+                dt = c.safety_factor * dt
 
-            yield StepAccepted(
-                t=t,
-                iteration=n,
-                dt=dt,
-                y=ynext,
-                eest=eest,
-                q=q,
-                trunc=trunc,
-                # NOTE: if we spiked on this step, the previous value will
-                # record it so we don't need to do it twice.
-                spiked=False,
-            )
-        else:
-            yield StepRejected(
-                t=t, iteration=n, dt=dt, y=ynext, eest=eest, q=q, trunc=trunc
-            )
-
-        dt = dtnext
+                if nrejects >= c.max_rejects:
+                    raise
 
 
 def advance_caputo_integrate_fire_l1[F: IntegrateFireModel](
     m: IntegrateFireMethod[F],
-    history: ProductIntegrationHistory,
-    y: Array,
+    t: float,
+    y: Array1D[np.floating[Any]],
+    acc: HistoryAccumulate,
     dt: float,
-) -> tuple[AdvanceResult, Array]:
-    # set next time step
-    d = y.size
-    n = len(history)
-    t = history.ts[n] = history.ts[n - 1] + dt
-
-    # get time history
-    ts = history.ts[n] - history.ts[: n + 1]
-
-    # compute convolution coefficients
-    alpha = m.alpha.reshape(-1, 1)
-    g2m = gamma(2 - alpha)
-
-    omega = (ts[:-1] ** (1 - alpha) - ts[1:] ** (1 - alpha)) / g2m
-    h = (omega / np.diff(history.ts[: n + 1])).T
-    assert h.shape == (n, d)
-
-    # NOTE: we store (t_k, [y^-_k, y^+_k]) at every time step and want to compute
-    #   h_{n + 1, k} (y^-_{k + 1} - y^+_k)
-    dy: Array = history.storage[1 : n + 1, :d] - history.storage[:n, d:]
-    r: Array = np.einsum("ij,ij->j", h[:-1], dy[:-1])
-
+) -> tuple[IntegrateFireAdvanceResult, Array1D[np.floating[Any]]]:
     from pycaputo.fode.caputo import _truncation_error
 
-    ynext = m.solve(t, y, 1 / h[-1], y - r / h[-1])
+    alpha = m.alpha
+    c = dt**alpha * gamma(2 - alpha)
+
+    ynext = m.solve(t, y, c, y - c * acc.value)
     trunc = _truncation_error(m.control, m.alpha, t, ynext, t - dt, y)
 
-    result = AdvanceResult(
+    result = IntegrateFireAdvanceResult(
         ynext,
         trunc,
-        np.hstack([ynext, ynext]),
-        spiked=np.array(0),
-        dts=np.array(dt),
+        ynext - y,
+        spiked=False,
+        dts=dt,
+        yspike=np.empty(0, dtype=y.dtype),
     )
 
-    return result, r
+    return result, acc.value
 
 
 # }}}
@@ -392,61 +384,116 @@ def advance_caputo_integrate_fire_l1[F: IntegrateFireModel](
 def advance_caputo_integrate_fire_spike_linear(
     t: float,
     y: Array,
-    history: ProductIntegrationHistory,
+    ynext: Array,
+    dt: float,
     *,
     v_peak: float,
     v_reset: float,
-) -> AdvanceResult:
+) -> IntegrateFireAdvanceResult:
     from pycaputo.integrate_fire.spikes import estimate_spike_time_linear
 
-    prev = history[-1]
-
     # we have spiked, so we need to reconstruct our solution
     yprev = np.array([v_peak], dtype=y.dtype)
-    ynext = np.array([v_reset], dtype=y.dtype)
+    yreset = np.array([v_reset], dtype=y.dtype)
 
     # estimate the time step used to get here
-    ts = estimate_spike_time_linear(t, y, prev.t, prev.f[0], v_peak)
-    dt = float(ts - prev.t)
+    ts = estimate_spike_time_linear(t, ynext[0], t - dt, y[0], v_peak)
+    dts = float(ts - (t - dt))
 
     # set the truncation error to zero because we want to reset the next time
     # step to the maximum allowable value.
     trunc = np.zeros_like(y)
 
-    return AdvanceResult(
-        ynext, trunc, np.hstack([yprev, ynext]), spiked=np.array(1), dts=np.array(dt)
+    return IntegrateFireAdvanceResult(
+        yreset,
+        trunc,
+        yprev - y,
+        spiked=True,
+        dts=dts,
+        yspike=yprev,
     )
 
 
-def advance_caputo_integrate_fire_spike_quadratic(
-    t: float,
-    y: Array,
-    history: ProductIntegrationHistory,
+# }}}
+
+
+# {{{ fracevolve
+
+
+def get_spikes(
+    sol: IntegrateFireSolution,
+) -> tuple[
+    Array1D[np.floating[Any]],
+    Array2D[np.floating[Any]],
+    Array2D[np.floating[Any]],
+]:
+    """Get the spike times and the pre- and post-reset states.
+
+    :returns: a tuple of spike times, pre-reset states, and post-reset states.
+    """
+    return sol.t[sol.spikes], sol.pre_spike_values, sol.y[:, sol.spikes]
+
+
+def fracevolve[F: IntegrateFireModel](
+    m: IntegrateFireMethod[F],
     *,
-    v_peak: float,
-    v_reset: float,
-) -> AdvanceResult:
-    from pycaputo.integrate_fire.spikes import estimate_spike_time_quadratic
+    dtinit: float | None = None,
+    history: History | None = None,
+    quiet: bool = False,
+    log_per_step: int = 50,
+) -> IntegrateFireSolution:
+    """Evolve an integrate-and-fire method and capture spike information.
 
-    prev = history[-1]
-    pprev = history[-2]
+    The returned solution contains the accepted post-reset states. The
+    :attr:`~IntegrateFireSolution.spikes` attribute contains indices into
+    :attr:`~pycaputo.Solution.t` and :attr:`~pycaputo.Solution.y`, while
+    :attr:`~IntegrateFireSolution.pre_spike_values` contains the corresponding
+    pre-reset states.
+    """
+    from pycaputo.utils import TicTocTimer
 
-    # we have spiked, so we need to reconstruct our solution
-    yprev = np.array([v_peak], dtype=y.dtype)
-    ynext = np.array([v_reset], dtype=y.dtype)
+    time = TicTocTimer()
+    time.tic()
 
-    # estimate the time step used to get here
-    ts = estimate_spike_time_quadratic(
-        t, y, prev.t, prev.f[0], pprev.t, pprev.f[0], v_peak
-    )
-    dt = float(ts - prev.t)
+    integrator = make_integrator_state(m, history, dtinit=dtinit)
 
-    # set the truncation error to zero because we want to reset the next time
-    # step to the maximum allowable value.
-    trunc = np.zeros_like(y)
+    ts = [integrator.t]
+    ys = [integrator.y]
+    spikes = []
+    pre_spike_values = []
 
-    return AdvanceResult(
-        ynext, trunc, np.hstack([yprev, ynext]), spiked=np.array(1), dts=np.array(dt)
+    while not m.control.finished(integrator.n, integrator.t):
+        integrator = perform_step(m, integrator)
+
+        if not quiet and integrator.n % log_per_step == 0:
+            time.toc()
+            log.info(
+                "[%06d] t = %.5e dt = %.5e norm %.12e (%s)",
+                integrator.n,
+                integrator.t,
+                integrator.dt,
+                np.linalg.norm(integrator.y),
+                time.short(),
+            )
+            time.tic()
+
+        if integrator.spiked:  # ty: ignore[missing-attribute]
+            spikes.append(len(ts))
+            pre_spike_values.append(integrator.yspike)  # ty: ignore[missing-attribute]
+
+        ts.append(integrator.t)
+        ys.append(integrator.y)
+
+    if pre_spike_values:
+        yspike = np.array(pre_spike_values).T
+    else:
+        yspike = np.empty((m.y0[0].size, 0), dtype=m.y0[0].dtype)
+
+    return IntegrateFireSolution(
+        t=np.array(ts),
+        y=np.array(ys).T,
+        spikes=np.array(spikes, dtype=np.intp),
+        pre_spike_values=yspike,
     )
 
 

@@ -33,40 +33,46 @@ be structured as follows
         evaluate_timestep_factor,
         evaluate_timestep_accept,
         evaluate_timestep_reject)
+    from pycaputo.stepping import (
+        accumulate_history,
+        accumulate_init,
+        advance_state)
 
-    while t < tfinal:
-        # Evaluate the solution and the truncation error at :math:`t_{n + 1}`
-        # with the current estimate of the time step
-        ynext, ytrunc = advance(...)
+    while not c.finished(n, t):
+        # Accumulate the history up to the candidate time t + dt
+        acc = accumulate_init(m, history)
+        for chunk in history.intervals():
+            acc = accumulate_history(m, t + dt, chunk, acc)
+
+        # Evaluate the solution and the truncation error at t + dt
+        result = advance_state(m, t + dt, y, acc, dt)
 
         # Use the controller to appropriately scale the truncation error and
         # obtain an error estimator that can be used to scale the time step
-        eest = evaluate_error_estimate(c, ytrunc, ...)
+        eest = evaluate_error_estimate(c, m, result.trunc, result.y, y)
         accepted = eest < 1.0
+        q = evaluate_timestep_factor(c, m, eest)
 
+        state = {"t": t, "n": n, "y": y}
         if accepted:
-            # Step is accepted
-            q = evaluate_timestep_factor(c, eest, ...)
-            dtnext = evaluate_timestep_accept(c, q, ...)
-        else:
-            # Step is rejected
-            q = evaluate_timestep_factor(c, eest, ...)
-            dtnext = evaluate_timestep_reject(c, q, ...)
-
-        if accepted:
-            # Update iteration counters if the step is accepted
+            # Step is accepted: update the solution and the history
+            history = history.add(t + dt, result.storage)
+            y = result.y
+            t = t + dt
             n += 1
-            t += dt
-            dt = dtnext
-        else:
-            # Only update the time step if the step is rejected
-            assert dt >= dtnext
-            dt = dtnext
 
-The methods used to define the control algorithm use the :func:`~functools.singledispatch`
-mechanism and must be implemented for every new controller. Note that not all
-time stepping methods will accept or handle adaptive time step selection in
-this fashion.
+            dt = evaluate_timestep_accept(c, m, q, dt, state)
+        else:
+            # Step is rejected: only update the time step
+            dt = evaluate_timestep_reject(c, m, q, dt, state)
+
+This logic is implemented by :func:`~pycaputo.stepping.perform_step` for each
+method, so most users will not have to write it by hand.
+
+The methods used to define the control algorithm use the
+:func:`~functools.singledispatch` mechanism and must be implemented for every
+new controller. Note that not all time stepping methods will accept or handle
+adaptive time step selection in this fashion.
 
 .. warning::
 

@@ -4,29 +4,27 @@
 from __future__ import annotations
 
 import logging
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import cached_property
-from typing import TYPE_CHECKING, override
+from typing import TYPE_CHECKING, Any, override
 
 import numpy as np
 
 from pycaputo.controller import FixedController
 from pycaputo.derivatives import CaputoFabrizioOperator
-from pycaputo.history import ProductIntegrationHistory
+from pycaputo.history import LimitedMemoryHistory
 from pycaputo.stepping import (
+    AdvanceResult,
     FractionalDifferentialEquationMethod,
-    advance,
-    evolve,
-    make_initial_condition,
+    IntegratorState,
+    advance_state,
+    make_integrator_state,
+    perform_step,
 )
-from pycaputo.typing import Array, StateFunction
-
-from .product_integration import AdvanceResult
+from pycaputo.typing import Array, Array1D, Array2D, StateFunction
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
-
-    from pycaputo.events import Event
+    from pycaputo.history import History
 
 log = logging.getLogger(__name__)
 
@@ -69,65 +67,74 @@ class AtanganaSeda[F: StateFunction](
     def derivative_order(self) -> tuple[float, ...]:
         return tuple([d.alpha for d in self.ds])
 
-    @override
-    def make_default_history(self) -> ProductIntegrationHistory:
-        nsteps = self.control.nsteps
-        return ProductIntegrationHistory.empty_like(
-            self.y0[0],
-            n=512 if nsteps is None else nsteps,
+
+@make_integrator_state.register(AtanganaSeda)
+def _make_integrator_state_caputo_fabrizio_atangana_seda[F: StateFunction](
+    m: AtanganaSeda[F],
+    history: History | None = None,
+    *,
+    dtinit: float | None = None,
+) -> IntegratorState:
+    c = m.control
+    if not isinstance(c, FixedController):
+        raise TypeError(
+            f"{type(m).__name__!r} only supports a uniform 'FixedController': "
+            f"{type(c).__name__!r}"
         )
 
-
-@make_initial_condition.register(AtanganaSeda)
-def _make_initial_condition_caputo_fabrizio_atangana_seda[F: StateFunction](
-    m: AtanganaSeda[F],
-) -> Array:
-    return m.y0[0]
-
-
-@evolve.register(AtanganaSeda)
-def _evolve_caputo_fabrizio_atangana_seda[F: StateFunction](
-    m: AtanganaSeda[F],
-    *,
-    history: ProductIntegrationHistory | None = None,
-    dtinit: float | None = None,
-) -> Iterator[Event]:
     if history is None:
-        history = m.make_default_history()
+        from pycaputo.history import make_limited_memory_history
 
+        y0 = m.y0[0]
+        history = make_limited_memory_history(3, y0.shape, dtype=y0.dtype)
+
+    if not isinstance(history, LimitedMemoryHistory):
+        raise TypeError(
+            f"{type(m).__name__!r} only supports a 'LimitedMemoryHistory': "
+            f"{type(history).__name__!r}"
+        )
+
+    if history.storage.shape[0] < 3:
+        raise ValueError(
+            f"{type(m).__name__!r} requires a history capacity >= 3: "
+            f"{history.storage.shape[0]}"
+        )
+
+    from pycaputo.fode.product_integration import _make_integrator_state
+
+    state = _make_integrator_state(m, history, dtinit=c.dt)
+    return replace(
+        state,
+        history=state.history.add(state.t, m.source(state.t, state.y)),
+    )
+
+
+@perform_step.register(AtanganaSeda)
+def _perform_step_atangana_seda[F: StateFunction](
+    m: AtanganaSeda[F],
+    state: IntegratorState,
+) -> IntegratorState:
     # initialize
-    c = m.control
-    assert isinstance(c, FixedController)
+    history = state.history
+    assert isinstance(history, LimitedMemoryHistory)
 
-    if dtinit is not None:
-        log.warning("'dtinit' is ignored for fixed step size controller: %g", dtinit)
-    dt = c.dt
+    dt = state.dt
+    tnext = state.t + state.dt
+    yprev = state.y
 
-    n = 0
-    t = c.tstart
-    y = make_initial_condition(m)
-    history.append(t, m.source(t, y))
+    # NOTE: the limited memory history always contains the last three source
+    # term evaluations, so there is nothing to actually accumulate here
+    fs = history.storage[max(history.size - 3, 0) : history.size]
+    result = advance_state(m, tnext, yprev, fs, dt)
 
-    # evolve
-    from pycaputo.events import StepAccepted
-
-    trunc = np.zeros_like(y)
-    yield StepAccepted(t=t, iteration=n, dt=dt, y=y, eest=0.0, q=1.0, trunc=trunc)
-
-    while not c.finished(n, t):
-        # advance solution
-        y, trunc, storage = advance(m, history, y, dt)
-
-        # advance iteration
-        n += 1
-        t += dt
-
-        # store solution
-        history.append(t, storage)
-
-        yield StepAccepted(t=t, iteration=n, dt=dt, y=y, eest=0.0, q=1.0, trunc=trunc)
-
-    return
+    return replace(
+        state,
+        n=state.n + 1,
+        t=tnext,
+        y=result.y,
+        history=history.add(tnext, result.storage),
+        nrejects=0,
+    )
 
 
 # }}}
@@ -155,28 +162,26 @@ class AtanganaSeda2[F: StateFunction](AtanganaSeda[F]):
         return 1.0
 
 
-@advance.register(AtanganaSeda2)
-def _advance_caputo_fabrizio_atangana_seda2[F: StateFunction](
+@advance_state.register(AtanganaSeda2)
+def _advance_state_caputo_fabrizio_atangana_seda2[F: StateFunction](
     m: AtanganaSeda2[F],
-    history: ProductIntegrationHistory,
-    y: Array,
+    t: float,
+    y: Array1D[np.floating[Any]],
+    fs: Array2D[np.floating[Any]],
     dt: float,
 ) -> AdvanceResult:
-    n = len(history)
-    t = history.ts[n - 1] + dt
-
     alpha = m.alpha
     M = np.array([d.normalization() for d in m.ds])
     M1 = (1.0 - alpha) / M
     M2 = alpha / M
 
-    f = history.storage[n - 1]
-    if n == 1:
+    f = fs[-1]
+    if fs.shape[0] == 1:
         # NOTE: first iteration: standard Forward Euler
         dy = M1 * f + dt * M2 * f
     else:
         # NOTE: otherwise: Equation 2.60
-        fp = history.storage[n - 2]
+        fp = fs[-2]
         dy = M1 * (f - fp) + dt * M2 * (1.5 * f - 0.5 * fp)
 
     ynext = y + dy
@@ -219,16 +224,14 @@ class ExtrapolatedAtanganaSeda2[F: StateFunction](AtanganaSeda2[F]):
         return 2.0
 
 
-@advance.register(ExtrapolatedAtanganaSeda2)
-def _advance_caputo_fabrizio_atangana_seda2_extrapolated[F: StateFunction](
+@advance_state.register(ExtrapolatedAtanganaSeda2)
+def _advance_state_caputo_fabrizio_atangana_seda2_extrapolated[F: StateFunction](
     m: ExtrapolatedAtanganaSeda2[F],
-    history: ProductIntegrationHistory,
-    y: Array,
+    t: float,
+    y: Array1D[np.floating[Any]],
+    fs: Array2D[np.floating[Any]],
     dt: float,
 ) -> AdvanceResult:
-    n = len(history)
-    t = history.ts[n - 1] + dt
-
     alpha = m.alpha
     M = np.array([d.normalization() for d in m.ds])
     M1 = (1.0 - alpha) / M
@@ -236,21 +239,21 @@ def _advance_caputo_fabrizio_atangana_seda2_extrapolated[F: StateFunction](
 
     # NOTE: keep in sync with AtanganaSeda2 -- the n > 1 parts are the same
 
-    f = history.storage[n - 1]
-    if n == 1:
+    f = fs[-1]
+    if fs.shape[0] == 1:
         # NOTE: explicit predictor-corrector for the first step
         ynext = y + M1 * f + dt * M2 * f
         for _ in range(m.startup_corrector_iterations):
             fnext = m.source(t, ynext)
             ynext = y + M1 * (fnext - f) + dt * M2 * f
-    elif n == 2:
-        fp = history.storage[n - 2]
+    elif fs.shape[0] == 2:
+        fp = fs[-2]
         # NOTE: linear extrapolation for f(t_2, y_2)
         dy = M1 * (f - fp) + dt * M2 * (1.5 * f - 0.5 * fp)
         ynext = y + dy
     else:
-        fp = history.storage[n - 2]
-        fpp = history.storage[n - 3]
+        fp = fs[-2]
+        fpp = fs[-3]
         # NOTE: quadratic extrapolation for f(t_{k+1}, y_{k+1})
         dy = M1 * (2.0 * f - 3.0 * fp + fpp) + dt * M2 * (1.5 * f - 0.5 * fp)
         ynext = y + dy
@@ -286,16 +289,14 @@ class AtanganaSeda3[F: StateFunction](AtanganaSeda[F]):
         return 1.0
 
 
-@advance.register(AtanganaSeda3)
-def _advance_caputo_fabrizio_atangana_seda3[F: StateFunction](
+@advance_state.register(AtanganaSeda3)
+def _advance_state_caputo_fabrizio_atangana_seda3[F: StateFunction](
     m: AtanganaSeda3[F],
-    history: ProductIntegrationHistory,
-    y: Array,
+    t: float,
+    y: Array1D[np.floating[Any]],
+    fs: Array2D[np.floating[Any]],
     dt: float,
 ) -> AdvanceResult:
-    n = len(history)
-    t = history.ts[n - 1] + dt
-
     alpha = m.alpha
     M = np.array([d.normalization() for d in m.ds])
     M1 = (1.0 - alpha) / M
@@ -307,18 +308,18 @@ def _advance_caputo_fabrizio_atangana_seda3[F: StateFunction](
     # which is not consistent with Section 5, Equation 5.5. We use the correct
     # formulas instead, although some of the results no longer match..
 
-    f = history.storage[n - 1]
-    if n == 1:
+    f = fs[-1]
+    if fs.shape[0] == 1:
         # NOTE: first iteration: standard Forward Euler
         dy = M1 * f + dt * M2 * f
-    elif n == 2:
+    elif fs.shape[0] == 2:
         # NOTE: second iteration: AtanganaSeda2
-        fp = history.storage[n - 2]
+        fp = fs[-2]
         dy = M1 * (f - fp) + dt * M2 * (1.5 * f - 0.5 * fp)
     else:
         # NOTE: otherwise: Equation 5.12
-        fp = history.storage[n - 2]
-        fpp = history.storage[n - 3]
+        fp = fs[-2]
+        fpp = fs[-3]
 
         dy = M1 * (f - fp) + dt * M2 * (
             23.0 / 12.0 * f - 4.0 / 3.0 * fp + 5.0 / 12.0 * fpp

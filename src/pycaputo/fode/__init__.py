@@ -4,11 +4,7 @@
 from __future__ import annotations
 
 from pycaputo.fode.product_integration import (
-    AdvanceResult,
     ProductIntegrationMethod,
 )
 
-__all__ = (
-    "AdvanceResult",
-    "ProductIntegrationMethod",
-)
+__all__ = ("ProductIntegrationMethod",)
