@@ -202,9 +202,8 @@ def fracevolve[D: FractionalOperator, F: StateFunction](
     time.tic()
 
     integrator = make_integrator_state(m, history, dtinit=dtinit)
-
-    ts = []
-    ys = []
+    ts = [integrator.t]
+    ys = [integrator.y]
 
     while not m.control.finished(integrator.n, integrator.t):
         integrator = perform_step(m, integrator)

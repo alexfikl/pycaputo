@@ -457,8 +457,8 @@ def fracevolve[F: IntegrateFireModel](
 
     integrator = make_integrator_state(m, history, dtinit=dtinit)
 
-    ts = []
-    ys = []
+    ts = [integrator.t]
+    ys = [integrator.y]
     spikes = []
     pre_spike_values = []
 
