@@ -6,7 +6,7 @@ from __future__ import annotations
 import logging
 import pathlib
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
@@ -24,9 +24,11 @@ if TYPE_CHECKING:
 
     from pycaputo.differentiation import DerivativeMethod
     from pycaputo.grid import Points
+    from pycaputo.history import History
     from pycaputo.stepping import FractionalDifferentialEquationMethod
     from pycaputo.typing import (
-        Array,
+        Array1D,
+        Array2D,
         ArrayOrScalarFunction,
         PathLike,
         ScalarFunction,
@@ -43,7 +45,7 @@ def diff(
     f: ArrayOrScalarFunction,
     p: Points,
     d: FractionalOperator | float,
-) -> Array:
+) -> Array1D[np.floating[Any]]:
     """Compute the fractional-order derivative of *f* at the points *p*.
 
     :arg f: an array or callable to compute the derivative of. If this is an
@@ -75,7 +77,7 @@ def quad(
     f: ArrayOrScalarFunction,
     p: Points,
     d: FractionalOperator | float,
-) -> Array:
+) -> Array1D[np.floating[Any]]:
     """Compute the fractional-order integral of *f* at the points *p*.
 
     :arg f: an array or callable to compute the integral of. If this is an
@@ -107,9 +109,9 @@ def grad(
     m: DerivativeMethod,
     f: ScalarFunction,
     p: Points,
-    x: Array,
-    a: Array | None = None,
-) -> Array:
+    x: Array1D[np.floating[Any]],
+    a: Array1D[np.floating[Any]] | None = None,
+) -> Array1D[np.floating[Any]]:
     """Compute the fractional-order gradient of *f* at the points *p*.
 
     The gradient is computed component by component using :func:`diff`. The
@@ -143,7 +145,7 @@ def grad(
         e_i = np.zeros_like(x_r)
         e_i[i] = 1.0
 
-        def f_i(y: Array) -> Array:
+        def f_i(y: Array1D[np.floating[Any]]) -> Array1D[np.floating[Any]]:
             return f(x_r + (y - x[i]) * e_i)
 
         return f_i
@@ -171,9 +173,9 @@ def grad(
 class Solution:
     """A solution to a fractional-order differential equation."""
 
-    t: Array
+    t: Array1D[np.floating[Any]]
     """Time steps at which the solution was approximated."""
-    y: Array
+    y: Array2D[np.floating[Any]]
     """Solution values at each time step."""
 
 
@@ -181,42 +183,47 @@ def fracevolve[D: FractionalOperator, F: StateFunction](
     m: FractionalDifferentialEquationMethod[D, F],
     *,
     dtinit: float | None = None,
+    history: History | None = None,
     quiet: bool = False,
     log_per_step: int = 50,
 ) -> Solution:
     """Evolve the given method *m* to its final time and capture the solution.
 
     :arg dtinit: initial guess for the time step (see also
-        :func:`~pycaputo.stepping.evolve`).
+        :func:`~pycaputo.stepping.make_integrator_state`).
     :arg quiet: if *True*, suppress any output.
     :arg log_per_step: a number of steps at which to print logging output for the
         evolution. This can be completely disabled using *quiet*.
     """
-    from pycaputo.events import StepAccepted
-    from pycaputo.stepping import evolve
+    from pycaputo.stepping import make_integrator_state, perform_step
     from pycaputo.utils import TicTocTimer
+
+    time = TicTocTimer()
+    time.tic()
+
+    integrator = make_integrator_state(m, history, dtinit=dtinit)
 
     ts = []
     ys = []
-    time = TicTocTimer()
 
-    time.tic()
-    for event in evolve(m, dtinit=dtinit):
-        if isinstance(event, StepAccepted):
-            if not quiet and event.iteration % log_per_step == 0:
-                time.toc()
-                log.info(
-                    "%s norm %.12e (%s)",
-                    event,
-                    np.linalg.norm(event.y),
-                    time.short(),
-                )
-                time.tic()
+    while not m.control.finished(integrator.n, integrator.t):
+        integrator = perform_step(m, integrator)
+        if not quiet and integrator.n % log_per_step == 0:
+            time.toc()
+            log.info(
+                "[%06d] t = %.5e dt = %.5e norm %.12e (%s)",
+                integrator.n,
+                integrator.t,
+                integrator.dt,
+                np.linalg.norm(integrator.y),
+                time.short(),
+            )
+            time.tic()
 
-            ts.append(event.t)
-            ys.append(event.y)
+        ts.append(integrator.t)
+        ys.append(integrator.y)
 
-    return Solution(t=np.array(ts), y=np.array(ys).squeeze().T)
+    return Solution(t=np.array(ts), y=np.array(ys).T)
 
 
 # }}}
@@ -315,7 +322,7 @@ def fracplot(
             with figure(outfile) as fig:
                 ax = fig.gca()
 
-                ax.plot(t, y, lw=linewidth)
+                ax.plot(t, y[0], lw=linewidth)
                 ax.set_xlabel(f"${xlabel}$")
                 ax.set_ylabel(f"${ylabel}$")
                 if ylim is not None:
