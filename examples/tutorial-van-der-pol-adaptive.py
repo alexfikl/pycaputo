@@ -104,8 +104,7 @@ log.info("Initial time step %.8e estimate %.8e", dtinit, dtest)
 
 
 # [tutorial-evolve-start]
-from pycaputo.events import StepAccepted, StepRejected
-from pycaputo.stepping import evolve
+from pycaputo.stepping import make_integrator_state, perform_step
 
 ts = []
 ys = []
@@ -114,29 +113,24 @@ truncs = []
 eests = []
 qs = []
 
-for event in evolve(m, dtinit=dtinit):
-    if isinstance(event, StepAccepted):
-        ts.append(event.t)
-        ys.append(event.y)
+integrator = make_integrator_state(m, dtinit=dtinit)
+while not m.control.finished(integrator.n, integrator.t):
+    integrator = perform_step(m, integrator)
+    ts.append(integrator.t)
+    ys.append(integrator.y)
 
-        truncs.append(event.trunc)
-        eests.append(event.eest)
-        qs.append(event.q)
-    elif isinstance(event, StepRejected):
-        pass
-    else:
-        raise RuntimeError(event)
+    truncs.append(integrator.trunc)
+    eests.append(integrator.eest)
+    qs.append(integrator.q)
 
-    assert isinstance(event, (StepAccepted, StepRejected))
     log.info(
-        "%s[%06d] t = %.5e dt = %.5e (eest %+.5e q %.5e) energy %.5e",
-        "[green][A][/]" if isinstance(event, StepAccepted) else "[red][R][/]",
-        event.iteration,
-        event.t,
-        event.dt,
-        event.eest,
-        event.q,
-        np.linalg.norm(event.y),
+        "[%06d] t = %.5e dt = %.5e (eest %+.5e q %.5e) energy %.5e",
+        integrator.n,
+        integrator.t,
+        integrator.dt,
+        integrator.eest,
+        integrator.q,
+        np.linalg.norm(integrator.y),
     )
     # [tutorial-evolve-end]
 

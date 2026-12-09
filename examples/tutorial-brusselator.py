@@ -60,24 +60,9 @@ stepper = caputo.PECE(
 # [tutorial-method-end]
 
 # [tutorial-evolve-start]
-from pycaputo.events import StepCompleted
-from pycaputo.stepping import evolve
+from pycaputo import fracevolve
 
-ts = []
-ys = []
-
-for event in evolve(stepper):
-    assert isinstance(event, StepCompleted)
-    ts.append(event.t)
-    ys.append(event.y)
-
-    log.info(
-        "[%06d] t = %.5e dt = %.5e energy %.5e",
-        event.iteration,
-        event.t,
-        event.dt,
-        np.linalg.norm(event.y),
-    )
+solution = fracevolve(stepper)
 # [tutorial-evolve-end]
 
 # }}}
@@ -97,8 +82,8 @@ from pycaputo.utils import figure, set_recommended_matplotlib
 for dark, suffix in _get_default_dark():
     set_recommended_matplotlib(dark=dark)
 
-    t = np.array(ts)
-    y = np.array(ys).T
+    t = solution.t
+    y = solution.y
 
     with figure(f"tutorial-brusselator{suffix}") as fig:
         ax = fig.gca()

@@ -64,29 +64,9 @@ stepper = lif.CaputoLeakyIntegrateFireL1Method(
 
 # {{{ evolution
 
-from pycaputo.integrate_fire import StepAccepted, StepRejected
-from pycaputo.stepping import evolve
+from pycaputo.integrate_fire import fracevolve
 
-ts = []
-ys = []
-spikes = []
-eests = []
-
-for event in evolve(stepper, dtinit=dtinit):
-    if isinstance(event, StepAccepted):
-        ts.append(event.t)
-        ys.append(event.y)
-        eests.append(event.eest)
-
-        if event.spiked:
-            spikes.append(event.iteration)
-    elif isinstance(event, StepRejected):
-        pass
-    else:
-        raise RuntimeError(event)
-
-    assert isinstance(event, (StepAccepted, StepRejected))
-    log.info("%s energy %.5e eest %+.5e", event, np.linalg.norm(event.y), event.eest)
+solution = fracevolve(stepper, dtinit=dtinit)
 
 # }}}
 
@@ -102,10 +82,9 @@ from pycaputo.utils import figure, set_recommended_matplotlib
 set_recommended_matplotlib()
 
 # vectorize variables
-s = np.array(spikes)
-t = np.array(ts)
-y = np.array(ys).squeeze()
-eest = np.array(eests)
+s = solution.spikes
+t = solution.t
+y = solution.y[0]
 
 # make variables dimensional for plotting
 dim = model.param.ref
@@ -134,15 +113,5 @@ with figure(f"{basename}-dt") as fig:
     ax.axhline(dim.time(c.dtmin), color="k", ls="--")
     ax.set_xlabel("$t$ (ms)")
     ax.set_ylabel(r"$\Delta t$ (ms)")
-
-with figure(f"{basename}-eest") as fig:
-    ax = fig.gca()
-
-    ax.plot(t, eest)
-    ax.axhline(1.0, color="k", ls="--")
-    ax.axhline(0.0, color="k", ls="--")
-    ax.plot(t[s], eest[s], "ro")
-    ax.set_xlabel("$t$ (ms)")
-    ax.set_ylabel("$E_{est}$")
 
 # }}}

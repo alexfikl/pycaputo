@@ -68,29 +68,9 @@ stepper = ad_ex.CaputoAdExIntegrateFireL1Model(
 
 # {{{ evolution
 
-from pycaputo.integrate_fire import StepAccepted, StepRejected
-from pycaputo.stepping import evolve
+from pycaputo.integrate_fire import fracevolve
 
-ts = []
-ys = []
-spikes = []
-eests = []
-
-for event in evolve(stepper, dtinit=dtinit):
-    if isinstance(event, StepAccepted):
-        ts.append(event.t)
-        ys.append(event.y)
-        eests.append(event.eest)
-
-        if event.spiked:
-            spikes.append(event.iteration)
-    elif isinstance(event, StepRejected):
-        pass
-    else:
-        raise RuntimeError(event)
-
-    assert isinstance(event, (StepAccepted, StepRejected))
-    log.info("%s energy %.5e eest %+.5e", event, np.linalg.norm(event.y), event.eest)
+solution = fracevolve(stepper, dtinit=dtinit)
 
 # }}}
 
@@ -106,15 +86,16 @@ from pycaputo.utils import figure, set_recommended_matplotlib
 set_recommended_matplotlib()
 
 # vectorize variables
-s = np.array(spikes)
-t = np.array(ts)
-y = np.array(ys).T
-eest = np.array(eests)
+s = solution.spikes
+t = solution.t
+y = solution.y
+pre_spike = solution.pre_spike_values
 
 # re-dimensionalize
 ref = model.param.ref
 t = ref.time(t)
 y = ref.var(y)
+pre_spike = ref.var(pre_spike)
 
 basename = (
     f"integrate-fire-adex-{name.lower()}-{1000 * alpha[0]:.0f}-{1000 * alpha[1]:.0f}"
@@ -125,8 +106,8 @@ with figure(f"{basename}-v") as fig:
     ax.plot(t, y[0], lw=3)
     ax.axhline(param.v_peak, color="k", ls="-")
     ax.axhline(param.v_reset, color="k", ls="--")
-    ax.plot(t[s], y[0][s], "rv")
-    ax.plot(t[s], np.full_like(t[s], param.v_reset), "r^")
+    ax.plot(t[s], pre_spike[0], "rv")
+    ax.plot(t[s], y[0][s], "r^")
 
     ax.set_xlabel("$t$")
     ax.set_ylabel("$V$")
@@ -135,8 +116,8 @@ with figure(f"{basename}-w") as fig:
     ax = fig.gca()
 
     ax.plot(t, y[1], lw=3)
-    ax.plot(t[s], y[1][s], "r^")
-    ax.plot(t[s], y[1][s] + param.b, "rv")
+    ax.plot(t[s], pre_spike[1], "r^")
+    ax.plot(t[s], y[1][s], "rv")
 
     ax.set_xlabel("$t$")
     ax.set_ylabel("$w$")
@@ -149,15 +130,5 @@ with figure(f"{basename}-dt") as fig:
     ax.axhline(dtmin, color="k", ls="--")
     ax.set_xlabel("$t$")
     ax.set_ylabel(r"$\Delta t$")
-
-with figure(f"{basename}-eest") as fig:
-    ax = fig.gca()
-
-    ax.plot(t, eest)
-    ax.axhline(1.0, color="k", ls="--")
-    ax.axhline(0.0, color="k", ls="--")
-    ax.plot(t[s], eest[s], "ro")
-    ax.set_xlabel("$t$")
-    ax.set_ylabel("$E_{est}$")
 
 # }}}
