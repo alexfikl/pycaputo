@@ -230,6 +230,80 @@ def make_in_memory_history(
 
 # }}}
 
+
+# {{{ LimitedMemoryHistory
+
+
+@dataclass(frozen=True, eq=False)
+class LimitedMemoryHistory(InMemoryHistory):
+    """An extension of :class:`InMemoryHistory` that does not grow."""
+
+    if __debug__:
+
+        def __post_init__(self) -> None:
+            super().__post_init__()
+            if self.ts.shape[0] == 0:
+                raise ValueError(f"capacity must be > 0: {self.ts.shape[0]}")
+
+    @property
+    @override
+    def should_grow(self) -> bool:
+        return False
+
+    @override
+    def grow(self) -> Self:
+        raise RuntimeError(f"{type(self).__name__!r} cannot grow")
+
+    @override
+    def add(
+        self,
+        t: float | np.floating[Any],
+        y: ArrayND[np.floating[Any]],
+    ) -> Self:
+        if np.shape(y) != self.shape:
+            raise ValueError(
+                "input shape does not match history: "
+                f"got {np.shape(y)} (expected {self.shape})"
+            )
+
+        if self.size == self.ts.shape[0]:
+            self.ts[:-1] = self.ts[1:]
+            self.storage[:-1] = self.storage[1:]
+            k = self.size - 1
+        else:
+            k = self.size
+
+        self.ts[k] = t
+        self.storage[k] = y
+
+        return replace(
+            self,
+            ts=self.ts,
+            storage=self.storage,
+            size=min(self.size + 1, self.ts.shape[0]),
+        )
+
+
+def make_limited_memory_history(
+    capacity: int,
+    shape: tuple[int, ...],
+    *,
+    dtype: DTypeLike | None = None,
+) -> LimitedMemoryHistory:
+    """Create a new empty :class:`LimitedMemoryHistory`.
+
+    :arg capacity: total capacity of the new history.
+    :arg shape: shape of the stored data.
+    :arg dtype: dtype of the stored data.
+    """
+    return LimitedMemoryHistory(
+        size=0,
+        ts=np.empty(capacity, dtype=np.float64),
+        storage=np.empty((capacity, *shape), dtype=dtype),
+    )
+
+
+# }}}
     @property
     def capacity(self) -> int:
         """The maximum size currently available for storage."""
