@@ -82,7 +82,6 @@ def test_atangana_seda(method: str, order: float, alpha: float) -> None:
 
     d = CaputoFabrizioOperator(alpha=alpha)
 
-    from pycaputo.events import StepCompleted
     from pycaputo.utils import EOCRecorder
 
     eoc = EOCRecorder(order=order)
@@ -118,25 +117,19 @@ def test_atangana_seda(method: str, order: float, alpha: float) -> None:
     else:
         raise ValueError(f"Unsupported method: '{method}'")
 
-    from pycaputo.stepping import evolve
+    from pycaputo import fracevolve
 
     for h in 2.0 ** (-np.arange(5, 9)):
         control = make_fixed_controller(float(h), tstart=tstart, tfinal=tfinal)
         m = replace(m, control=control)
-
-        ts = []
-        ys = []
-        for event in evolve(m):
-            assert isinstance(event, StepCompleted)
-            ts.append(event.t)
-            ys.append(event.y)
+        result = fracevolve(m)
 
         y_ref = func(tfinal)
-        error = la.norm(ys[-1] - y_ref) / la.norm(y_ref)
+        error = la.norm(result.y[:, -1] - y_ref) / la.norm(y_ref)
         log.info(
             "dt %.5f y %.12e y_ref %.12e error %.12e",
             h,
-            ys[-1].item(),
+            result.y[:, -1].item(),
             la.norm(y_ref),
             error,
         )
@@ -146,9 +139,7 @@ def test_atangana_seda(method: str, order: float, alpha: float) -> None:
     log.info("\n%s", eoc)
 
     if ENABLE_VISUAL:
-        t = np.array(ts)
-        y = np.array(ys).squeeze()
-        y_ref = np.array([func(ti) for ti in t]).squeeze()
+        y_ref = np.array([func(ti) for ti in result.t]).squeeze()  # ty: ignore[invalid-argument-type]
 
         from pycaputo.utils import figure
 
@@ -156,8 +147,8 @@ def test_atangana_seda(method: str, order: float, alpha: float) -> None:
         with figure(TEST_DIRECTORY / filename, normalize=True) as fig:
             ax = fig.gca()
 
-            ax.plot(t, y, label=f"{m.name}")
-            ax.plot(t, y_ref, "k--", label="Reference")
+            ax.plot(result.t, result.y[0], label=f"{m.name}")
+            ax.plot(result.t, y_ref, "k--", label="Reference")
             ax.set_xlabel("$t$")
             ax.set_ylabel("$y$")
             ax.legend()

@@ -345,7 +345,7 @@ def test_pif_model(alpha: float, resolutions: list[tuple[float, float]]) -> None
     Check that the PIF model converges for known solutions.
     """
 
-    from pycaputo.integrate_fire import StepAccepted, pif
+    from pycaputo.integrate_fire import fracevolve, pif
 
     # time interval
     tstart, tfinal = 0.0, 32.0
@@ -361,7 +361,6 @@ def test_pif_model(alpha: float, resolutions: list[tuple[float, float]]) -> None
 
     from pycaputo.controller import make_jannelli_controller
     from pycaputo.derivatives import CaputoDerivative as D
-    from pycaputo.stepping import evolve
     from pycaputo.utils import EOCRecorder, stringify_eoc
 
     tspikes_ref = model.param.constant_spike_times(tfinal, V0=y0[0])
@@ -395,15 +394,9 @@ def test_pif_model(alpha: float, resolutions: list[tuple[float, float]]) -> None
             source=model,
         )
 
-        ts = []
-        ys = []
-        tspikes = []
-        for event in evolve(stepper, dtinit=dtinit):
-            if isinstance(event, StepAccepted):
-                ts.append(event.t)
-                ys.append(event.y)
-                if event.spiked:
-                    tspikes.append(event.t)
+        solution = fracevolve(stepper, dtinit=dtinit)
+        ts = solution.t
+        tspikes = solution.t[solution.spikes]
 
         dtmax = np.max(np.diff(ts))
         err = la.norm(tspikes - tspikes_ref) / la.norm(tspikes_ref)
@@ -411,17 +404,10 @@ def test_pif_model(alpha: float, resolutions: list[tuple[float, float]]) -> None
         log.info("dt %.12e error %.12e", dtmax, err)
         eoct.add_data_point(dtmax, err)
 
-        ts = []
-        ys = []
-        for event in evolve(stepper, dtinit=dtinit):
-            if isinstance(event, StepAccepted):
-                ts.append(event.t)
-                ys.append(event.y)
-                if event.spiked:
-                    break
-
-        t = np.array(ts[:-2])
-        y = np.array(ys).squeeze()[:-2]
+        # NOTE: only use the solution values before the first spike
+        k = solution.spikes[0]
+        t = solution.t[:k]
+        y = solution.y[0, :k]
         y_ref = y0 + model.param.current * t**alpha / gamma(1 + stepper.alpha)
 
         dtmax = np.max(np.diff(t))
