@@ -321,7 +321,7 @@ def fracplot(
             with figure(outfile) as fig:
                 ax = fig.gca()
 
-                ax.plot(t, y[0], lw=linewidth)
+                ax.plot(t, y if y.ndim == 1 else y[0], lw=linewidth)
                 ax.set_xlabel(f"${xlabel}$")
                 ax.set_ylabel(f"${ylabel}$")
                 if ylim is not None:
@@ -412,7 +412,7 @@ def fracplots(
             ax = fig.gca()
 
             if dim == 1:
-                ax.plot(t, y[0])
+                ax.plot(t, y if y.ndim == 1 else y[0])
                 ax.set_ylabel(legend[0])
             else:
                 for i in range(dim):
