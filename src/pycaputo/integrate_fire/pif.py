@@ -9,15 +9,12 @@ from typing import NamedTuple, overload, override
 
 import numpy as np
 
-from pycaputo.history import (
-    ProductIntegrationHistory,  # ruff:ignore[typing-only-first-party-import]
-)
 from pycaputo.integrate_fire.base import (
-    AdvanceResult,
+    IntegrateFireAdvanceResult,
     IntegrateFireMethod,
     IntegrateFireModel,
 )
-from pycaputo.stepping import advance
+from pycaputo.stepping import HistoryAccumulate, advance_state
 from pycaputo.typing import Array  # ruff:ignore[typing-only-first-party-import]
 
 log = logging.getLogger(__name__)
@@ -269,10 +266,6 @@ class CaputoPerfectIntegrateFireL1Method(IntegrateFireMethod[PIFModel]):
     The model is described by :class:`PIFModel` with parameters :class:`PIF`.
     """
 
-    @property
-    def spike_order(self) -> int:
-        return 1
-
     @override
     def solve(self, t: float, y0: Array, c: Array, r: Array) -> Array:
         r"""Solve the implicit equation for the PIF model.
@@ -287,38 +280,27 @@ class CaputoPerfectIntegrateFireL1Method(IntegrateFireMethod[PIFModel]):
         return c * self.source(t, y0) + r
 
 
-@advance.register(CaputoPerfectIntegrateFireL1Method)
-def _advance_caputo_pif_l1(
+@advance_state.register(CaputoPerfectIntegrateFireL1Method)
+def _advance_state_caputo_pif_l1(
     m: CaputoPerfectIntegrateFireL1Method,
-    history: ProductIntegrationHistory,
+    t: float,
     y: Array,
+    acc: HistoryAccumulate,
     dt: float,
-) -> AdvanceResult:
+) -> IntegrateFireAdvanceResult:
     from pycaputo.integrate_fire.base import (
         advance_caputo_integrate_fire_l1,
         advance_caputo_integrate_fire_spike_linear,
-        advance_caputo_integrate_fire_spike_quadratic,
     )
 
     model = m.source
-    tprev = history.current_time
-    t = tprev + dt
 
-    result, _ = advance_caputo_integrate_fire_l1(m, history, y, dt)
+    result, _ = advance_caputo_integrate_fire_l1(m, t, y, acc, dt)
     if model.spiked(t, result.y) > 0.0:
         p = model.param
-        if m.spike_order == 1:
-            result = advance_caputo_integrate_fire_spike_linear(
-                t, result.y[0], history, v_peak=p.v_peak, v_reset=p.v_reset
-            )
-        elif m.spike_order == 2:
-            result = advance_caputo_integrate_fire_spike_quadratic(
-                t, result.y[0], history, v_peak=p.v_peak, v_reset=p.v_reset
-            )
-        else:
-            raise ValueError(
-                f"Unsupported spike time approximation order: {m.spike_order}"
-            )
+        result = advance_caputo_integrate_fire_spike_linear(
+            t, y, result.y, dt, v_peak=p.v_peak, v_reset=p.v_reset
+        )
 
     return result
 

@@ -9,15 +9,12 @@ from typing import TYPE_CHECKING, NamedTuple, overload, override
 
 import numpy as np
 
-from pycaputo.history import (
-    ProductIntegrationHistory,  # ruff:ignore[typing-only-first-party-import]
-)
 from pycaputo.integrate_fire.base import (
-    AdvanceResult,
+    IntegrateFireAdvanceResult,
     IntegrateFireMethod,
     IntegrateFireModel,
 )
-from pycaputo.stepping import advance
+from pycaputo.stepping import HistoryAccumulate, advance_state
 from pycaputo.typing import Array  # ruff:ignore[typing-only-first-party-import]
 
 if TYPE_CHECKING:
@@ -319,27 +316,26 @@ class CaputoLeakyIntegrateFireL1Method(IntegrateFireMethod[LIFModel]):
         return np.array(result)
 
 
-@advance.register(CaputoLeakyIntegrateFireL1Method)
-def _advance_caputo_lif_l1(
+@advance_state.register(CaputoLeakyIntegrateFireL1Method)
+def _advance_state_caputo_lif_l1(
     m: CaputoLeakyIntegrateFireL1Method,
-    history: ProductIntegrationHistory,
+    t: float,
     y: Array,
+    acc: HistoryAccumulate,
     dt: float,
-) -> AdvanceResult:
+) -> IntegrateFireAdvanceResult:
     from pycaputo.integrate_fire.base import (
         advance_caputo_integrate_fire_l1,
         advance_caputo_integrate_fire_spike_linear,
     )
 
     model = m.source
-    tprev = history.current_time
-    t = tprev + dt
 
-    result, _ = advance_caputo_integrate_fire_l1(m, history, y, dt)
+    result, _ = advance_caputo_integrate_fire_l1(m, t, y, acc, dt)
     if model.spiked(t, result.y) > 0.0:
         p = model.param
         result = advance_caputo_integrate_fire_spike_linear(
-            t, result.y[0], history, v_peak=p.v_peak, v_reset=p.v_reset
+            t, y, result.y, dt, v_peak=p.v_peak, v_reset=p.v_reset
         )
 
     return result

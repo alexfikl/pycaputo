@@ -4,19 +4,21 @@
 from __future__ import annotations
 
 from pycaputo.integrate_fire.base import (
-    AdvanceResult,
+    IntegrateFireAdvanceResult,
     IntegrateFireMethod,
     IntegrateFireModel,
-    StepAccepted,
-    StepFailed,
-    StepRejected,
+    IntegrateFireSolution,
+    IntegrateFireState,
+    fracevolve,
+    get_spikes,
 )
 
 __all__ = (
-    "AdvanceResult",
+    "IntegrateFireAdvanceResult",
     "IntegrateFireMethod",
     "IntegrateFireModel",
-    "StepAccepted",
-    "StepFailed",
-    "StepRejected",
+    "IntegrateFireSolution",
+    "IntegrateFireState",
+    "fracevolve",
+    "get_spikes",
 )
