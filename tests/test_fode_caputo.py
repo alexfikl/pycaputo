@@ -462,6 +462,41 @@ def test_variable_order_caputo(
 # }}}
 
 
+# {{{ test_variable_order_caputo_chunked_history
+
+
+@pytest.mark.parametrize("chunk_size", [2, 3, 4, 8])
+def test_variable_order_caputo_chunked_history(chunk_size: int) -> None:
+    """Check that a chunked history matches the in-memory history."""
+
+    from pycaputo import fracevolve
+    from pycaputo.controller import make_fixed_controller
+    from pycaputo.derivatives import VariableExponentialCaputoDerivative as D
+    from pycaputo.fode import variable_caputo as vo
+    from pycaputo.history import make_chunked_history
+
+    func = vo.Relaxation(D(alpha=(0.9, 0.5), c=1.0), y0=1.0, omega=1.0)
+    tstart, tfinal = 0.0, 1.0
+
+    control = make_fixed_controller(0.1, tstart=tstart, tfinal=tfinal)
+    m = vo.VariableExponentialBackwardEuler(
+        ds=(func.d,),
+        source=func.source,
+        source_jac=func.source_jac,
+        control=control,
+        y0=(func(tstart),),
+    )
+
+    reference = fracevolve(m, quiet=True)
+    history = make_chunked_history(chunk_size, m.y0[0].shape, dtype=m.y0[0].dtype)
+    result = fracevolve(m, history=history, quiet=True)
+
+    assert np.allclose(result.y, reference.y, rtol=0.0, atol=1.0e-13)
+
+
+# }}}
+
+
 if __name__ == "__main__":
     import sys
 

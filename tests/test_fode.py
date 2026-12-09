@@ -15,7 +15,7 @@ from pycaputo.utils import get_environ_bool, set_recommended_matplotlib
 
 if TYPE_CHECKING:
     from pycaputo.controller import Controller
-    from pycaputo.history import History
+    from pycaputo.history import History, HistoryView
     from pycaputo.typing import Array1D, Array2D
 
 TEST_FILENAME = pathlib.Path(__file__)
@@ -64,11 +64,27 @@ def check_intervals(
     stop = history.size if stop is None else stop
     covered = np.zeros(max(history.size - 1, 0), dtype=np.int64)
 
+    prev: HistoryView | None = None
     for view in history.intervals(start, stop):
         assert view.size > 0
+        assert 0 <= view.overlap <= view.size
         assert np.array_equal(view.ts, ts[view.start : view.start + view.size])
         assert np.array_equal(view.storage, ys[view.start : view.start + view.size])
-        covered[view.start : view.start + view.size - 1] += 1
+
+        if prev is not None and view.overlap > 0:
+            assert view.overlap <= prev.size
+            assert np.array_equal(
+                view.ts[: view.overlap], prev.ts[prev.size - view.overlap :]
+            )
+            assert np.array_equal(
+                view.storage[: view.overlap],
+                prev.storage[prev.size - view.overlap :],
+            )
+
+        # NOTE: the first `overlap` entries belong to the previous view
+        lo = view.start + max(view.overlap - 1, 0)
+        covered[lo : view.start + view.size - 1] += 1
+        prev = view
 
     expected = np.zeros(max(history.size - 1, 0), dtype=np.int64)
     expected[start : stop - 1] = 1
@@ -228,6 +244,11 @@ def test_history_chunked(chunk_size: int) -> None:
         (chunk_size - 1, chunk_size + 2),
     ]:
         check_intervals(history, ts, ys, start, stop)
+
+        # the first view has no overlap and later views repeat one point
+        views = list(history.intervals(start, stop))
+        assert views[0].overlap == 0
+        assert all(view.overlap == 1 for view in views[1:])
 
     # each chunk after the first repeats the previous chunk's last point
     for c in range(1, len(history.ts)):

@@ -27,8 +27,16 @@ class HistoryView(NamedTuple):
     """A view of a subset of the history storage."""
 
     start: int
+    """The start index of this view in the full array."""
+    overlap: int
+    """Starting overlap with previous data. This can only be non-zero if start
+    is non-zero to indicate if the view has common data.
+    """
+
     ts: Array1D[np.floating[Any]]
+    """Time steps in this view."""
     storage: ArrayND[np.floating[Any]]
+    """Stored data values in this view."""
 
     @property
     def size(self) -> int:
@@ -204,6 +212,7 @@ class InMemoryHistory(History):
 
         yield HistoryView(
             start=start,
+            overlap=0,
             ts=self.ts[start:stop],
             storage=self.storage[start:stop],
         )
@@ -436,6 +445,7 @@ class ChunkedHistory(History):
             return
 
         chunk_size = self.chunk_size
+        first = True
         for c, (ts, storage) in enumerate(zip(self.ts, self.storage, strict=True)):
             L = c * (chunk_size - 1)
             R = min(L + chunk_size - 1, self.size - 1)
@@ -445,11 +455,15 @@ class ChunkedHistory(History):
             if lo > hi:
                 continue
 
+            # NOTE: chunks after the first repeat the previous chunk's last point
+            # (see `add`), so mark it as an overlap to avoid double counting.
             yield HistoryView(
                 start=lo,
+                overlap=0 if first else 1,
                 ts=ts[lo - L : hi - L + 1],
                 storage=storage[lo - L : hi - L + 1],
             )
+            first = False
 
 
 def make_chunked_history(

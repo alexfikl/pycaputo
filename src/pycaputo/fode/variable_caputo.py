@@ -248,8 +248,11 @@ def _accumulate_history_vo_caputo_backward_euler[F: StateFunction](
     acc: VariableExponentialBackwardEulerAccumulate,
 ) -> VariableExponentialBackwardEulerAccumulate:
     omega = variable_caputo_backwards_euler_weights(m)
-    indices = acc.n - (chunk.start + np.arange(chunk.size))
-    value = acc.value + np.einsum("ij,ij->j", omega[indices], chunk.storage)
+
+    # NOTE: the first `overlap` entries repeat the previous chunk.
+    offset = chunk.overlap
+    indices = acc.n - (chunk.start + np.arange(offset, chunk.size))
+    value = acc.value + np.einsum("ij,ij->j", omega[indices], chunk.storage[offset:])
 
     return VariableExponentialBackwardEulerAccumulate(value, acc.n)
 
