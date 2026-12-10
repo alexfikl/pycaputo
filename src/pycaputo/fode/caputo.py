@@ -347,20 +347,14 @@ class BackwardEuler[F: StateFunction](CaputoProductIntegrationMethod[F]):
         return 1.0
 
 
-@dataclass(frozen=True)
-class BackwardEulerAccumulate(HistoryAccumulate):
-    fprev: Array1D[np.floating[Any]]
-
-
 @accumulate_init.register(BackwardEuler)
 def _accumulate_init_backward_euler[F: StateFunction](
     m: BackwardEuler[F],
     state: IntegratorState[CaputoProductIntegrationCache],
-) -> BackwardEulerAccumulate:
+) -> HistoryAccumulate:
     value = np.zeros(state.history.shape, dtype=state.history.dtype)
-    return BackwardEulerAccumulate(
+    return HistoryAccumulate(
         value,  # ty: ignore[invalid-argument-type]
-        np.copy(value),
     )
 
 
@@ -369,20 +363,20 @@ def _accumulate_history_backward_euler[F: StateFunction](
     m: BackwardEuler[F],
     state: IntegratorState[CaputoProductIntegrationCache],
     chunk: HistoryView,
-    acc: BackwardEulerAccumulate,
-) -> BackwardEulerAccumulate:
+    acc: HistoryAccumulate,
+) -> HistoryAccumulate:
     t = state.t + state.dt
     omega = _quadrature_rectangular_weights(state.cache, t, chunk.ts)
     value = acc.value + np.einsum("ij,ij->j", omega, chunk.storage[1:])
 
-    return BackwardEulerAccumulate(value, chunk.storage[-1])
+    return HistoryAccumulate(value)
 
 
 @advance_state.register(BackwardEuler)
 def _advance_state_backward_euler[F: StateFunction](
     m: BackwardEuler[F],
     state: IntegratorState[CaputoProductIntegrationCache],
-    acc: BackwardEulerAccumulate,
+    acc: HistoryAccumulate,
 ) -> AdvanceResult:
     t = state.t + state.dt
 
