@@ -5,7 +5,6 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
-from functools import cached_property
 from typing import TYPE_CHECKING, Any, override
 
 import numpy as np
@@ -16,6 +15,7 @@ from pycaputo.stepping import (
     AdvanceResult,
     FractionalDifferentialEquationMethod,
     HistoryAccumulate,
+    IntegratorCache,
     IntegratorState,
     accumulate_history,
     accumulate_init,
@@ -23,12 +23,13 @@ from pycaputo.stepping import (
     make_integrator_state,
     perform_step,
 )
-from pycaputo.typing import Array, Array1D, StateFunction
-from pycaputo.utils import cached_on_first_arg
+from pycaputo.typing import Array1D, Array2D, StateFunction
 
 from .special import Function
 
 if TYPE_CHECKING:
+    from numpy.typing import DTypeLike
+
     from pycaputo.history import History, HistoryView
 
 log = logging.getLogger(__name__)
@@ -60,7 +61,7 @@ class Relaxation(Function):
     omega: float
     """Relaxation parameter (i.e. eigenvalue of the operator)."""
 
-    def __call__(self, t: float) -> Array:
+    def __call__(self, t: float) -> Array1D[np.floating[Any]]:
         """Evaluate the exact solution at time *t*."""
 
         if t == 0:
@@ -80,11 +81,15 @@ class Relaxation(Function):
         return np.array([mpmath.invertlaplace(y_laplace_transform, t, method="talbot")])
 
     @override
-    def source(self, t: float, y: Array) -> Array:
+    def source(
+        self, t: float, y: Array1D[np.floating[Any]]
+    ) -> Array1D[np.floating[Any]]:
         return -self.omega * y
 
     @override
-    def source_jac(self, t: float, y: Array) -> Array:
+    def source_jac(
+        self, t: float, y: Array1D[np.floating[Any]]
+    ) -> Array2D[np.floating[Any]]:
         return np.array(-self.omega)
 
 
@@ -117,20 +122,23 @@ class VariableExponentialBackwardEuler[F: StateFunction](
     def order(self) -> float:
         return 1.0
 
-    @cached_property
+    @property
     @override
     def derivative_order(self) -> tuple[float, ...]:
         return tuple([max(d.alpha) for d in self.ds])
 
-    @cached_property
-    def alpha(self) -> Array1D[np.floating[Any]]:
-        return np.array([d.alpha for d in self.ds])
+
+@dataclass(frozen=True)
+class VariableExponentialBackwardEulerCache(IntegratorCache):
+    weights: Array2D[np.floating[Any]]
+    """Lag-indexed GL--Scarpi exponential weights of shape ``(nsteps + 1, len(ds))``."""
 
 
-@cached_on_first_arg
-def variable_caputo_backwards_euler_weights[F: StateFunction](
+def _variable_caputo_backwards_euler_weights[F: StateFunction](
     m: VariableExponentialBackwardEuler[F],
-) -> Array:
+    *,
+    dtype: DTypeLike | None = None,
+) -> Array2D[np.floating[Any]]:
     from pycaputo.quadrature.variable_riemann_liouville import _gl_scarpi_exp_weights
 
     c = m.control
@@ -140,7 +148,7 @@ def variable_caputo_backwards_euler_weights[F: StateFunction](
     h = c.dt
 
     # FIXME: ideally, `_gl_scarpi_exp_weights` would support vector alpha
-    omega = np.empty((n + 1, len(m.ds)), dtype=np.array(h).dtype)
+    omega = np.empty((n + 1, len(m.ds)), dtype=dtype)
     for i, d in enumerate(m.ds):
         omega[:, i] = _gl_scarpi_exp_weights(
             n,
@@ -164,7 +172,7 @@ def _make_integrator_state_vo_caputo_backward_euler[F: StateFunction](
     history: History | None = None,
     *,
     dtinit: float | None = None,
-) -> IntegratorState:
+) -> IntegratorState[VariableExponentialBackwardEulerCache]:
     c = m.control
     if not isinstance(c, FixedController):
         raise TypeError(
@@ -184,14 +192,18 @@ def _make_integrator_state_vo_caputo_backward_euler[F: StateFunction](
         history = make_in_memory_history(n, y0.shape, dtype=y0.dtype)
     history = history.add(t0, m.source(t0, y0))
 
-    return make_integrator_state_default(m, history, dtinit=c.dt)
+    cache = VariableExponentialBackwardEulerCache(
+        weights=_variable_caputo_backwards_euler_weights(m, dtype=y0.dtype)
+    )
+
+    return make_integrator_state_default(m, history, cache, dtinit=c.dt)
 
 
 @perform_step.register(VariableExponentialBackwardEuler)
 def _perform_step_caputo_pi[F: StateFunction](
     m: VariableExponentialBackwardEuler[F],
-    state: IntegratorState,
-) -> IntegratorState:
+    state: IntegratorState[VariableExponentialBackwardEulerCache],
+) -> IntegratorState[VariableExponentialBackwardEulerCache]:
     from pycaputo.fode.base import perform_step_default
 
     return perform_step_default(m, state)
@@ -206,23 +218,23 @@ class VariableExponentialBackwardEulerAccumulate(HistoryAccumulate):
 @accumulate_init.register(VariableExponentialBackwardEuler)
 def _accumulate_init_vo_caputo_backward_euler[F: StateFunction](
     m: VariableExponentialBackwardEuler[F],
-    history: History,
+    state: IntegratorState[VariableExponentialBackwardEulerCache],
 ) -> VariableExponentialBackwardEulerAccumulate:
-    value = np.zeros(history.shape, dtype=history.dtype)
+    value = np.zeros(state.history.shape, dtype=state.history.dtype)
     return VariableExponentialBackwardEulerAccumulate(
         value,  # ty: ignore[invalid-argument-type]
-        history.size,
+        state.history.size,
     )
 
 
 @accumulate_history.register(VariableExponentialBackwardEuler)
 def _accumulate_history_vo_caputo_backward_euler[F: StateFunction](
     m: VariableExponentialBackwardEuler[F],
-    t: float,
+    state: IntegratorState[VariableExponentialBackwardEulerCache],
     chunk: HistoryView,
     acc: VariableExponentialBackwardEulerAccumulate,
 ) -> VariableExponentialBackwardEulerAccumulate:
-    omega = variable_caputo_backwards_euler_weights(m)
+    omega = state.cache.weights
 
     # NOTE: the first `overlap` entries repeat the previous chunk.
     offset = chunk.overlap
@@ -235,11 +247,11 @@ def _accumulate_history_vo_caputo_backward_euler[F: StateFunction](
 @advance_state.register(VariableExponentialBackwardEuler)
 def _advance_state_vo_caputo_backward_euler[F: StateFunction](
     m: VariableExponentialBackwardEuler[F],
-    t: float,
-    y: Array,
+    state: IntegratorState[VariableExponentialBackwardEulerCache],
     acc: VariableExponentialBackwardEulerAccumulate,
-    dt: float,
 ) -> AdvanceResult:
+    t = state.t + state.dt
+
     # initialize solution
     # FIXME: VariableExponentialCaputoDerivative only supports 0 < alpha < 1
     # so the initial condition always simplifies to just this
@@ -247,10 +259,10 @@ def _advance_state_vo_caputo_backward_euler[F: StateFunction](
     fnext += acc.value
 
     # solve `ynext = fac * f(t, ynext) + fnext`
-    omega = variable_caputo_backwards_euler_weights(m)
+    omega = state.cache.weights
 
     assert m.implicit_solve is not None
-    ynext = m.implicit_solve(t, y, omega[0], fnext)
+    ynext = m.implicit_solve(t, state.y, omega[0], fnext)
 
     return AdvanceResult(ynext, np.zeros_like(ynext), m.source(t, ynext))
 
