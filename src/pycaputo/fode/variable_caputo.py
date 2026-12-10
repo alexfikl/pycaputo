@@ -131,7 +131,7 @@ class VariableExponentialBackwardEuler[F: StateFunction](
 @dataclass(frozen=True)
 class VariableExponentialBackwardEulerCache(IntegratorCache):
     weights: Array2D[np.floating[Any]]
-    """Lag-indexed GL--Scarpi exponential weights of shape ``(nsteps + 1, len(ds))``."""
+    """Lag-indexed GL-Scarpi exponential weights of shape ``(nsteps + 1, m)``."""
 
 
 def _variable_caputo_backwards_euler_weights[F: StateFunction](
@@ -209,21 +209,14 @@ def _perform_step_caputo_pi[F: StateFunction](
     return perform_step_default(m, state)
 
 
-@dataclass(frozen=True)
-class VariableExponentialBackwardEulerAccumulate(HistoryAccumulate):
-    n: int
-    """Number of entries in the history at the current iteration."""
-
-
 @accumulate_init.register(VariableExponentialBackwardEuler)
 def _accumulate_init_vo_caputo_backward_euler[F: StateFunction](
     m: VariableExponentialBackwardEuler[F],
     state: IntegratorState[VariableExponentialBackwardEulerCache],
-) -> VariableExponentialBackwardEulerAccumulate:
+) -> HistoryAccumulate:
     value = np.zeros(state.history.shape, dtype=state.history.dtype)
-    return VariableExponentialBackwardEulerAccumulate(
+    return HistoryAccumulate(
         value,  # ty: ignore[invalid-argument-type]
-        state.history.size,
     )
 
 
@@ -232,23 +225,23 @@ def _accumulate_history_vo_caputo_backward_euler[F: StateFunction](
     m: VariableExponentialBackwardEuler[F],
     state: IntegratorState[VariableExponentialBackwardEulerCache],
     chunk: HistoryView,
-    acc: VariableExponentialBackwardEulerAccumulate,
-) -> VariableExponentialBackwardEulerAccumulate:
+    acc: HistoryAccumulate,
+) -> HistoryAccumulate:
     omega = state.cache.weights
 
     # NOTE: the first `overlap` entries repeat the previous chunk.
     offset = chunk.overlap
-    indices = acc.n - (chunk.start + np.arange(offset, chunk.size))
+    indices = state.history.size - (chunk.start + np.arange(offset, chunk.size))
     value = acc.value + np.einsum("ij,ij->j", omega[indices], chunk.storage[offset:])
 
-    return VariableExponentialBackwardEulerAccumulate(value, acc.n)
+    return HistoryAccumulate(value)
 
 
 @advance_state.register(VariableExponentialBackwardEuler)
 def _advance_state_vo_caputo_backward_euler[F: StateFunction](
     m: VariableExponentialBackwardEuler[F],
     state: IntegratorState[VariableExponentialBackwardEulerCache],
-    acc: VariableExponentialBackwardEulerAccumulate,
+    acc: HistoryAccumulate,
 ) -> AdvanceResult:
     t = state.t + state.dt
 
