@@ -9,6 +9,11 @@ Features
 
 * Add a fixed ``ExtrapolatedAtanganaSeda2`` method that achieves the expected
   second-order convergence.
+* Implicit methods now take an ``implicit_solve`` solver (see
+  :class:`~pycaputo.implicit.ImplicitSolver` and
+  :class:`~pycaputo.implicit.ScipySolver`) instead of a ``source_jac``;
+  the old ``pycaputo.implicit.solve`` function and per-method ``solve()``
+  overrides have been removed.
 
 Fixes
 ^^^^^
