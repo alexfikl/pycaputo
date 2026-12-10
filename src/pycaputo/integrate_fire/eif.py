@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
-from typing import NamedTuple, overload, override
+from typing import Any, NamedTuple, overload, override
 
 import numpy as np
 
@@ -15,7 +15,7 @@ from pycaputo.integrate_fire.base import (
     IntegrateFireModel,
 )
 from pycaputo.stepping import HistoryAccumulate, advance_state
-from pycaputo.typing import Array  # ruff:ignore[typing-only-first-party-import]
+from pycaputo.typing import Array, Array1D  # ruff:ignore[typing-only-first-party-import]
 
 log = logging.getLogger(__name__)
 
@@ -278,6 +278,39 @@ def find_maximum_time_step_lambert(
 
 
 @dataclass(frozen=True)
+class ExponentialIntegrateFireSolver:
+    r"""Solve the implicit equation for the EIF model.
+
+    In this case, since the right-hand side is nonlinear, but we can solve
+    the implicit equation using the Lambert W function, a special function
+    that is a solution to
+
+    .. math::
+
+        z = w e^w.
+    """
+
+    model: EIFModel
+    """The EIF model."""
+
+    def __call__(
+        self,
+        t: float,
+        y0: Array1D[np.floating[Any]],
+        c: Array1D[np.floating[Any]],
+        r: Array1D[np.floating[Any]],
+    ) -> Array1D[np.floating[Any]]:
+        from scipy.special import lambertw
+
+        d0, d1, d2 = _evaluate_lambert_coefficients(self.model, t, y0, c, r)
+        V = d2 / d0 - lambertw(-d1 / d0 * np.exp(d2 / d0), tol=1.0e-12)  # ty: ignore[invalid-argument-type]
+        V = np.real_if_close(V, tol=100)
+
+        assert np.linalg.norm(V - c * self.model.source(t, V) - r) < 1.0e-8
+        return np.array(V)
+
+
+@dataclass(frozen=True)
 class CaputoExponentialIntegrateFireL1Method(IntegrateFireMethod[EIFModel]):
     r"""Implementation of the L1 method for the Exponential Integrate-and-Fire model.
 
@@ -290,28 +323,6 @@ class CaputoExponentialIntegrateFireL1Method(IntegrateFireMethod[EIFModel]):
         # NOTE: this is currently not tested, but it should match the PIF/LIF
         # estimates for the time step even though it does not do the interpolation
         return 1.0
-
-    @override
-    def solve(self, t: float, y0: Array, c: Array, r: Array) -> Array:
-        r"""Solve the implicit equation for the EIF model.
-
-        In this case, since the right-hand side is nonlinear, but we can solve
-        the implicit equation using the Lambert W function, a special function
-        that is a solution to
-
-        .. math::
-
-            z = w e^w.
-        """
-        from scipy.special import lambertw
-
-        d0, d1, d2 = _evaluate_lambert_coefficients(self.source, t, y0, c, r)
-        V = d2 / d0 - lambertw(-d1 / d0 * np.exp(d2 / d0), tol=1.0e-12)  # ty: ignore[invalid-argument-type]
-        V = np.real_if_close(V, tol=100)
-
-        assert np.linalg.norm(V - c * self.source(t, V) - r) < 1.0e-8
-
-        return np.array(V)
 
 
 @advance_state.register(CaputoExponentialIntegrateFireL1Method)

@@ -11,7 +11,6 @@ from math import ceil
 from typing import TYPE_CHECKING, Any, override
 
 import numpy as np
-import numpy.linalg as la
 from scipy.special import gamma
 
 from pycaputo.derivatives import CaputoDerivative
@@ -206,66 +205,6 @@ class CaputoProductIntegrationMethod[F: StateFunction](
         return np.array([d.alpha for d in self.ds])
 
 
-@dataclass(frozen=True)
-class CaputoImplicitProductIntegrationMethod[F: StateFunction](
-    CaputoProductIntegrationMethod[F]
-):
-    source_jac: F | None
-    r"""Jacobian of
-    :attr:`~pycaputo.stepping.FractionalDifferentialEquationMethod.source`.
-    By default, implicit methods use :mod:`scipy` for their root finding,
-    which defines the Jacobian as :math:`J_{ij} = \partial f_i / \partial y_j`.
-    """
-
-    # NOTE: `_get_kwargs` is meant to be overwritten for testing purposes or
-    # some specific application (undocumented for now).
-
-    def _get_kwargs(self, *, scalar: bool = True) -> dict[str, object]:
-        """
-        :returns: additional keyword arguments for :func:`scipy.optimize.root_scalar`.
-            or :func:`scipy.optimize.root`.
-        """
-        if scalar:
-            return {}
-        else:
-            # NOTE: the default hybr does not use derivatives, so use lm instead
-            # FIXME: will need to maybe benchmark these a bit?
-            return {"method": "lm" if self.source_jac else None}
-
-    def solve(
-        self,
-        t: float,
-        y0: Array1D[np.floating[Any]],
-        c: Array1D[np.floating[Any]],
-        r: Array1D[np.floating[Any]],
-    ) -> Array1D[np.floating[Any]]:
-        """Wrapper around :func:`~pycaputo.implicit.solve` to solve the
-        implicit equation.
-
-        This function should be overwritten for specific applications if better
-        solvers are known. For example, many problems can be solved explicitly
-        or approximated to a very good degree to provide a better *y0*.
-        """
-        from pycaputo.implicit import solve
-
-        result = solve(
-            self.source,
-            self.source_jac,
-            t,
-            y0,
-            c,
-            r,
-            **self._get_kwargs(scalar=y0.size == 1),
-        )
-
-        if __debug__:
-            error = la.norm(result - c * self.source(t, result) - r)
-            rtol = 1.0e-6 * la.norm(result)
-            assert error < rtol, (error, rtol)
-
-        return result
-
-
 # }}}
 
 
@@ -339,8 +278,19 @@ def _advance_state_forward_euler[F: StateFunction](
 
 
 @dataclass(frozen=True)
-class BackwardEuler[F: StateFunction](CaputoImplicitProductIntegrationMethod[F]):
+class BackwardEuler[F: StateFunction](CaputoProductIntegrationMethod[F]):
     """The first-order backward Euler discretization of the Caputo derivative."""
+
+    if __debug__:
+
+        def __post_init__(self) -> None:
+            super().__post_init__()
+
+            if self.implicit_solve is None:
+                raise ValueError(
+                    f"{type(self).__name__!r} is implicit and requires "
+                    "an 'implicit_solve'"
+                )
 
     @property
     @override
@@ -392,7 +342,9 @@ def _advance_state_backward_euler[F: StateFunction](
     ynext = _update_caputo_initial_condition(acc.value, m.y0, t - m.control.tstart)
     # solve terminal state
     omega = _quadrature_rectangular_last_weight(m, dt)
-    ynext = m.solve(t, y, omega, ynext)
+
+    assert m.implicit_solve is not None
+    ynext = m.implicit_solve(t, y, omega, ynext)
 
     trunc = _truncation_error(m.control, m.alpha, t, ynext, t - dt, y)
     return AdvanceResult(ynext, trunc, m.source(t, ynext))
@@ -405,7 +357,7 @@ def _advance_state_backward_euler[F: StateFunction](
 
 
 @dataclass(frozen=True)
-class WeightedEuler[F: StateFunction](CaputoImplicitProductIntegrationMethod[F]):
+class WeightedEuler[F: StateFunction](CaputoProductIntegrationMethod[F]):
     r"""The weighted Euler discretization of the Caputo derivative.
 
     The weighted Euler method is a convex combination of the forward Euler
@@ -428,9 +380,17 @@ class WeightedEuler[F: StateFunction](CaputoImplicitProductIntegrationMethod[F])
     if __debug__:
 
         def __post_init__(self) -> None:
+            super().__post_init__()
+
             if not 0.0 <= self.theta <= 1.0:
                 raise ValueError(
                     f"'theta' parameter must be in [0, 1]: got {self.theta}"
+                )
+
+            if self.theta < 1.0 and self.implicit_solve is None:
+                raise ValueError(
+                    f"{type(self).__name__!r} is implicit for theta={self.theta} "
+                    "and requires an 'implicit_solve'"
                 )
 
     @property
@@ -506,7 +466,8 @@ def _advance_state_weighted_euler[F: StateFunction](
     ynext += m.theta * omega * acc.fprev
 
     if abs(m.theta - 1.0) > acc.eps:
-        ynext = m.solve(t, y, (1 - m.theta) * omega, ynext)
+        assert m.implicit_solve is not None
+        ynext = m.implicit_solve(t, y, (1 - m.theta) * omega, ynext)
 
     trunc = _truncation_error(m.control, m.alpha, t, ynext, t - dt, y)
     return AdvanceResult(ynext, trunc, m.source(t, ynext))
@@ -519,12 +480,23 @@ def _advance_state_weighted_euler[F: StateFunction](
 
 
 @dataclass(frozen=True)
-class Trapezoidal[F: StateFunction](CaputoImplicitProductIntegrationMethod[F]):
+class Trapezoidal[F: StateFunction](CaputoProductIntegrationMethod[F]):
     """The trapezoidal method for discretizing the Caputo derivative.
 
     This is an implicit method described in [Garrappa2015b]_. It uses a linear
     interpolant on each time step.
     """
+
+    if __debug__:
+
+        def __post_init__(self) -> None:
+            super().__post_init__()
+
+            if self.implicit_solve is None:
+                raise ValueError(
+                    f"{type(self).__name__!r} is implicit and requires "
+                    "an 'implicit_solve'"
+                )
 
     @property
     @override
@@ -578,7 +550,9 @@ def _advance_state_trapezoidal[F: StateFunction](
     # solve terminal state
     omega = _quadrature_trapezoidal_last_weight(m, dt)
     ynext += m.alpha * omega * acc.fprev
-    ynext = m.solve(t, y, omega, ynext)
+
+    assert m.implicit_solve is not None
+    ynext = m.implicit_solve(t, y, omega, ynext)
 
     trunc = _truncation_error(m.control, m.alpha, t, ynext, t - dt, y)
     return AdvanceResult(ynext, trunc, m.source(t, ynext))
@@ -699,6 +673,8 @@ class CaputoPredictorCorrectorMethod[F: StateFunction](
     if __debug__:
 
         def __post_init__(self) -> None:
+            super().__post_init__()
+
             if self.corrector_iterations < 1:
                 raise ValueError(
                     "More than one corrector iteration is required:"
@@ -946,13 +922,24 @@ def _advance_state_modified_pece[F: StateFunction](
 
 
 @dataclass(frozen=True)
-class L1[F: StateFunction](CaputoImplicitProductIntegrationMethod[F]):
+class L1[F: StateFunction](CaputoProductIntegrationMethod[F]):
     """The first-order implicit L1 discretization of the Caputo derivative.
 
     Note that, unlike the :class:`ForwardEuler` method, the L1 method discretizes
     the Caputo derivative directly and does not use the Volterra formulation of
     the equation.
     """
+
+    if __debug__:
+
+        def __post_init__(self) -> None:
+            super().__post_init__()
+
+            if self.implicit_solve is None:
+                raise ValueError(
+                    f"{type(self).__name__!r} is implicit and requires "
+                    "an 'implicit_solve'"
+                )
 
     @property
     @override
@@ -1015,7 +1002,9 @@ def _advance_state_caputo_l1[F: StateFunction](
 
     # add terminal state
     omega = dt**m.alpha * gamma(2 - m.alpha)
-    ynext = m.solve(t, y, omega, y - omega * ynext)
+
+    assert m.implicit_solve is not None
+    ynext = m.implicit_solve(t, y, omega, y - omega * ynext)
 
     trunc = _truncation_error(m.control, m.alpha, t, ynext, t - dt, y)
     return AdvanceResult(ynext, trunc, ynext)

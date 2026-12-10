@@ -164,6 +164,12 @@ class IntegrateFireMethod[F: IntegrateFireModel](
             if any(d.alpha > 1.0 or d.alpha < 0.0 for d in self.ds):
                 raise ValueError(f"Expected 'alpha' in (0, 1): {self.derivative_order}")
 
+            if self.implicit_solve is None:
+                raise ValueError(
+                    f"{type(self).__name__!r} is implicit and requires "
+                    "an 'implicit_solve'"
+                )
+
     @cached_property
     @override
     def derivative_order(self) -> tuple[float, ...]:
@@ -177,16 +183,6 @@ class IntegrateFireMethod[F: IntegrateFireModel](
     @override
     def order(self) -> float:
         return 1.0
-
-    def solve(self, t: float, y0: Array, c: Array, r: Array) -> Array:
-        """Wrapper around :func:`pycaputo.implicit.solve` to solve the implicit
-        equation.
-
-        This function should be overwritten for specific applications if better
-        solvers are known. For example, many problems can be solved explicitly
-        or approximated to a very good degree to provide a better *y0*.
-        """
-        raise NotImplementedError(type(self).__name__)
 
 
 @make_integrator_state.register(IntegrateFireMethod)
@@ -360,7 +356,8 @@ def advance_caputo_integrate_fire_l1[F: IntegrateFireModel](
     alpha = m.alpha
     c = dt**alpha * gamma(2 - alpha)
 
-    ynext = m.solve(t, y, c, y - c * acc.value)
+    assert m.implicit_solve is not None
+    ynext = m.implicit_solve(t, y, c, y - c * acc.value)
     trunc = _truncation_error(m.control, m.alpha, t, ynext, t - dt, y)
 
     result = IntegrateFireAdvanceResult(

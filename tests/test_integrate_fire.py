@@ -186,12 +186,10 @@ def test_ad_ex_lambert_limits() -> None:
 
     from math import gamma
 
-    from pycaputo.controller import make_jannelli_controller
-    from pycaputo.derivatives import CaputoDerivative as D
     from pycaputo.integrate_fire.ad_ex import (
         AD_EX_PARAMS,
+        AdExIntegrateFireSolver,
         AdExModel,
-        CaputoAdExIntegrateFireL1Model,
         _evaluate_lambert_coefficients_time,  # ruff:ignore[import-private-name]
         find_maximum_time_step_lambert,
     )
@@ -223,12 +221,7 @@ def test_ad_ex_lambert_limits() -> None:
             dt**a / gamma(1 - a) * yi for a, yi in zip(alpha, y0, strict=True)
         ])
 
-        method = CaputoAdExIntegrateFireL1Model(
-            ds=(D(alpha[0]), D(alpha[1])),
-            control=make_jannelli_controller(chimin=0.1, chimax=1.0),
-            y0=(y0,),
-            source=ad_ex,
-        )
+        solve = AdExIntegrateFireSolver(ad_ex)
 
         # evaluate the function and check that it has a root
         tspike = tn + np.logspace(-10.0, -0.3, 128)
@@ -237,7 +230,7 @@ def test_ad_ex_lambert_limits() -> None:
 
         # check that the solution is actually complex
         h = ad_ex_coeff(tn + dt, tn)
-        ynext = method.solve(tn + dt, y0, h, y0 - h * r)
+        ynext = solve(tn + dt, y0, h, y0 - h * r)
         log.info("%s: %s", name, np.iscomplex(ynext))
         assert np.any(np.iscomplex(ynext))
 
@@ -254,7 +247,7 @@ def test_ad_ex_lambert_limits() -> None:
 
         # check that the solution at the new time step is not complex anymore
         h = ad_ex_coeff(tspike_opt, tn)
-        ynext = method.solve(tspike_opt, y0, h, y0 - h * r)
+        ynext = solve(tspike_opt, y0, h, y0 - h * r)
         assert not np.any(np.iscomplex(ynext)), ynext
 
         if ENABLE_VISUAL:
@@ -281,12 +274,10 @@ def test_ad_ex_solve() -> None:
     Check that the implicit equation for the AdEx model can be solved.
     """
 
-    from pycaputo.controller import make_jannelli_controller
-    from pycaputo.derivatives import CaputoDerivative as D
     from pycaputo.integrate_fire.ad_ex import (
         AD_EX_PARAMS,
+        AdExIntegrateFireSolver,
         AdExModel,
-        CaputoAdExIntegrateFireL1Model,
         get_ad_ex_parameters,
     )
 
@@ -299,23 +290,18 @@ def test_ad_ex_solve() -> None:
     for name in AD_EX_PARAMS:
         param = get_ad_ex_parameters(name, alpha)
         ad_ex = AdExModel(param)
+        solve = AdExIntegrateFireSolver(ad_ex)
 
         for n in range(16):
             t = dt
             y0 = np.array([rng.uniform(param.v_reset, param.v_peak), rng.uniform()])
-            method = CaputoAdExIntegrateFireL1Model(
-                ds=(D(alpha[0]), D(alpha[1])),
-                control=make_jannelli_controller(chimin=0.1, chimax=1.0),
-                y0=(y0,),
-                source=ad_ex,
-            )
 
             h = np.array([gamma(2 - a) * dt**a for a in alpha])
             r = np.array([
                 dt**a / gamma(1 - a) * yi for a, yi in zip(alpha, y0, strict=True)
             ])
 
-            y = method.solve(t, y0, h, r)
+            y = solve(t, y0, h, r)
             error: Array = y - h * ad_ex.source(t, y) - r
             e_imag = np.linalg.norm(error.imag)
             e_real = np.linalg.norm(error.real)

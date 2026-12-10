@@ -16,7 +16,7 @@ if TYPE_CHECKING:
 
     from pycaputo.controller import Controller
     from pycaputo.history import History, HistoryView
-
+    from pycaputo.implicit import ImplicitSolver
 
 # {{{ FractionalDifferentialEquationMethod
 
@@ -96,6 +96,9 @@ class FractionalDifferentialEquationMethod[
     """Right-hand side source term."""
     y0: tuple[Array1D[np.floating[Any]], ...]
     """Values used to reconstruct the required initial conditions."""
+
+    implicit_solve: ImplicitSolver | None
+    """A solver for implicit equations (only used if the method is implicit)."""
 
     if __debug__:
 

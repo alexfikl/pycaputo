@@ -6,7 +6,7 @@ from __future__ import annotations
 import io
 import logging
 from dataclasses import dataclass
-from typing import NamedTuple, overload, override
+from typing import Any, NamedTuple, overload, override
 
 import numpy as np
 
@@ -16,7 +16,7 @@ from pycaputo.integrate_fire.base import (
     IntegrateFireModel,
 )
 from pycaputo.stepping import HistoryAccumulate, advance_state
-from pycaputo.typing import Array  # ruff:ignore[typing-only-first-party-import]
+from pycaputo.typing import Array, Array1D  # ruff:ignore[typing-only-first-party-import]
 
 log = logging.getLogger(__name__)
 
@@ -562,6 +562,43 @@ def find_maximum_time_step_lambert(
 
 
 @dataclass(frozen=True)
+class AdExIntegrateFireSolver:
+    """Solve the implicit equation for the AdEx model.
+
+    In this case, since the right-hand side is nonlinear, but we can solve
+    the implicit equation using the Lambert W function, a special function
+    that is a solution to
+
+    .. math::
+
+        z = w e^w.
+    """
+
+    model: AdExModel
+    """The AdEx model."""
+
+    def __call__(
+        self,
+        t: float,
+        y0: Array1D[np.floating[Any]],
+        c: Array1D[np.floating[Any]],
+        r: Array1D[np.floating[Any]],
+    ) -> Array1D[np.floating[Any]]:
+        from scipy.special import lambertw
+
+        d0, d1, d2, c0, c1 = _evaluate_lambert_coefficients(self.model, t, y0, c, r)
+        dstar = -d2 / d0 * np.exp(-d1 / d0)
+        Vstar = -d1 / d0 - lambertw(dstar, tol=1.0e-12)
+        Vstar = np.real_if_close(Vstar, tol=100)
+        wstar = c0 * Vstar + c1
+
+        ystar = np.array([Vstar, wstar])
+        assert np.linalg.norm(ystar - c * self.model(t, ystar) - r) < 1.0e-8
+
+        return ystar
+
+
+@dataclass(frozen=True)
 class CaputoAdExIntegrateFireL1Model(IntegrateFireMethod[AdExModel]):
     r"""Implementation of the L1 method for the Adaptive Exponential
     Integrate-and-Fire model.
@@ -575,31 +612,6 @@ class CaputoAdExIntegrateFireL1Model(IntegrateFireMethod[AdExModel]):
         # NOTE: this is currently not tested, but it should match the PIF/LIF
         # estimates for the time step even though it does not do the interpolation
         return 1.0
-
-    @override
-    def solve(self, t: float, y0: Array, c: Array, r: Array) -> Array:
-        """Solve the implicit equation for the AdEx model.
-
-        In this case, since the right-hand side is nonlinear, but we can solve
-        the implicit equation using the Lambert W function, a special function
-        that is a solution to
-
-        .. math::
-
-            z = w e^w.
-        """
-        from scipy.special import lambertw
-
-        d0, d1, d2, c0, c1 = _evaluate_lambert_coefficients(self.source, t, y0, c, r)
-        dstar = -d2 / d0 * np.exp(-d1 / d0)
-        Vstar = -d1 / d0 - lambertw(dstar, tol=1.0e-12)
-        Vstar = np.real_if_close(Vstar, tol=100)
-        wstar = c0 * Vstar + c1
-
-        ystar = np.array([Vstar, wstar])
-        assert np.linalg.norm(ystar - c * self.source(t, ystar) - r) < 1.0e-8
-
-        return ystar
 
 
 def _ad_ex_spike_reset(

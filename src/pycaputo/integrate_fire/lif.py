@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, NamedTuple, overload, override
+from typing import TYPE_CHECKING, Any, NamedTuple, overload, override
 
 import numpy as np
 
@@ -15,7 +15,7 @@ from pycaputo.integrate_fire.base import (
     IntegrateFireModel,
 )
 from pycaputo.stepping import HistoryAccumulate, advance_state
-from pycaputo.typing import Array  # ruff:ignore[typing-only-first-party-import]
+from pycaputo.typing import Array, Array1D  # ruff:ignore[typing-only-first-party-import]
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -290,30 +290,42 @@ class LIFModel(IntegrateFireModel):
 
 
 @dataclass(frozen=True)
+class LeakyIntegrateFireSolver:
+    r"""Solve the implicit equation for the LIF model.
+
+    In this case, since the right-hand side is linear, so we can solve the
+    implicit equation exactly as
+
+    .. math::
+
+        y_{n + 1} = \frac{c I(t_{n + 1}) + c E_L + r}{1 + c}
+    """
+
+    model: LIFModel
+    """The LIF model."""
+
+    def __call__(
+        self,
+        t: float,
+        y0: Array1D[np.floating[Any]],
+        c: Array1D[np.floating[Any]],
+        r: Array1D[np.floating[Any]],
+    ) -> Array1D[np.floating[Any]]:
+        # NOTE: we need the terms that do not depend on V, so we do
+        #   f(t, y) + y - exp(y) = I(t) + E_L
+        # since the current may be time-dependent
+        current = self.model.source(t, y0) + y0
+
+        result = (c * current + r) / (1 + c)
+        return np.array(result)
+
+
+@dataclass(frozen=True)
 class CaputoLeakyIntegrateFireL1Method(IntegrateFireMethod[LIFModel]):
     r"""Implementation of the L1 method for the Leaky Integrate-and-Fire model.
 
     The model is described by :class:`LIFModel` with parameters :class:`LIF`.
     """
-
-    @override
-    def solve(self, t: float, y0: Array, c: Array, r: Array) -> Array:
-        r"""Solve the implicit equation for the LIF model.
-
-        In this case, since the right-hand side is linear, so we can solve the
-        implicit equation exactly as
-
-        .. math::
-
-            y_{n + 1} = \frac{c I(t_{n + 1}) + c E_L + r}{1 + c}
-        """
-        # NOTE: we need the terms that do not depend on V, so we do
-        #   f(t, y) + y - exp(y) = I(t) + E_L
-        # since the current may be time-dependent
-        current = self.source(t, y0) + y0
-
-        result = (c * current + r) / (1 + c)
-        return np.array(result)
 
 
 @advance_state.register(CaputoLeakyIntegrateFireL1Method)

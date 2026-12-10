@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
-from typing import NamedTuple, overload, override
+from typing import Any, NamedTuple, overload, override
 
 import numpy as np
 
@@ -15,7 +15,7 @@ from pycaputo.integrate_fire.base import (
     IntegrateFireModel,
 )
 from pycaputo.stepping import HistoryAccumulate, advance_state
-from pycaputo.typing import Array  # ruff:ignore[typing-only-first-party-import]
+from pycaputo.typing import Array, Array1D  # ruff:ignore[typing-only-first-party-import]
 
 log = logging.getLogger(__name__)
 
@@ -260,24 +260,36 @@ class PIFModel(IntegrateFireModel):
 
 
 @dataclass(frozen=True)
+class PerfectIntegrateFireSolver:
+    r"""Solve the implicit equation for the PIF model.
+
+    In this case, since the right-hand side does not depend on the solution,
+    we simply have that
+
+    .. math::
+
+        y_{n + 1} = c f(t_{n + 1}, \cdot) + r
+    """
+
+    model: PIFModel
+    """The PIF model."""
+
+    def __call__(
+        self,
+        t: float,
+        y0: Array1D[np.floating[Any]],
+        c: Array1D[np.floating[Any]],
+        r: Array1D[np.floating[Any]],
+    ) -> Array1D[np.floating[Any]]:
+        return c * self.model.source(t, y0) + r
+
+
+@dataclass(frozen=True)
 class CaputoPerfectIntegrateFireL1Method(IntegrateFireMethod[PIFModel]):
     r"""Implementation of the L1 method for the Perfect Integrate-and-Fire model.
 
     The model is described by :class:`PIFModel` with parameters :class:`PIF`.
     """
-
-    @override
-    def solve(self, t: float, y0: Array, c: Array, r: Array) -> Array:
-        r"""Solve the implicit equation for the PIF model.
-
-        In this case, since the right-hand side does not depend on the solution,
-        we simply have that
-
-        .. math::
-
-            y_{n + 1} = c f(t_{n + 1}, \cdot) + r
-        """
-        return c * self.source(t, y0) + r
 
 
 @advance_state.register(CaputoPerfectIntegrateFireL1Method)

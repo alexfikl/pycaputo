@@ -9,7 +9,6 @@ from functools import cached_property
 from typing import TYPE_CHECKING, override
 
 import numpy as np
-import numpy.linalg as la
 
 from pycaputo.controller import FixedController
 from pycaputo.derivatives import VariableExponentialCaputoDerivative
@@ -98,13 +97,6 @@ class Relaxation(Function):
 class VariableExponentialBackwardEuler[F: StateFunction](
     ProductIntegrationMethod[VariableExponentialCaputoDerivative, F]
 ):
-    source_jac: F | None
-    r"""Jacobian of
-    :attr:`~pycaputo.stepping.FractionalDifferentialEquationMethod.source`.
-    By default, :mod:`scipy` is used to provide root finding algorithms, so setting
-    this to *None* will fall back to finite difference approximations.
-    """
-
     if __debug__:
 
         def __post_init__(self) -> None:
@@ -112,6 +104,12 @@ class VariableExponentialBackwardEuler[F: StateFunction](
 
             if not isinstance(self.control, FixedController):
                 raise TypeError(f"Only 'FixedController' is supported: {self.control}")
+
+            if self.implicit_solve is None:
+                raise ValueError(
+                    f"{type(self).__name__!r} is implicit and requires "
+                    "an 'implicit_solve'"
+                )
 
     @property
     @override
@@ -122,50 +120,6 @@ class VariableExponentialBackwardEuler[F: StateFunction](
     @override
     def derivative_order(self) -> tuple[float, ...]:
         return tuple([max(d.alpha) for d in self.ds])
-
-    # NOTE: this is cleverly copy pasted from CaputoImplicitProductIntegrationMethod
-
-    # NOTE: `_get_kwargs` is meant to be overwritten for testing purposes or
-    # some specific application (undocumented for now).
-
-    def _get_kwargs(self, *, scalar: bool = True) -> dict[str, object]:
-        """
-        :returns: additional keyword arguments for :func:`scipy.optimize.root_scalar`.
-            or :func:`scipy.optimize.root`.
-        """
-        if scalar:
-            return {}
-        else:
-            # NOTE: the default hybr does not use derivatives, so use lm instead
-            # FIXME: will need to maybe benchmark these a bit?
-            return {"method": "lm" if self.source_jac else None}
-
-    def solve(self, t: float, y0: Array, c: Array, r: Array) -> Array:
-        """Wrapper around :func:`~pycaputo.implicit.solve` to solve the
-        implicit equation.
-
-        This function should be overwritten for specific applications if better
-        solvers are known. For example, many problems can be solved explicitly
-        or approximated to a very good degree to provide a better *y0*.
-        """
-        from pycaputo.implicit import solve
-
-        result = solve(
-            self.source,
-            self.source_jac,
-            t,
-            y0,
-            c,
-            r,
-            **self._get_kwargs(scalar=y0.size == 1),
-        )
-
-        if __debug__:
-            error = la.norm(result - c * self.source(t, result) - r)
-            rtol = 1.0e-6 * la.norm(result)
-            assert error < rtol, (error, rtol)
-
-        return result
 
 
 @cached_on_first_arg
@@ -273,7 +227,9 @@ def _advance_state_vo_caputo_backward_euler[F: StateFunction](
 
     # solve `ynext = fac * f(t, ynext) + fnext`
     omega = variable_caputo_backwards_euler_weights(m)
-    ynext = m.solve(t, y, omega[0], fnext)
+
+    assert m.implicit_solve is not None
+    ynext = m.implicit_solve(t, y, omega[0], fnext)
 
     return AdvanceResult(ynext, np.zeros_like(ynext), m.source(t, ynext))
 

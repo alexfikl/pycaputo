@@ -4,122 +4,103 @@
 from __future__ import annotations
 
 import logging
-from typing import TYPE_CHECKING, Any
+from dataclasses import dataclass, field
+from typing import TYPE_CHECKING, Any, Protocol
 
 import numpy as np
+import numpy.linalg as la
 
 if TYPE_CHECKING:
-    from pycaputo.typing import Array, StateFunction
+    from pycaputo.typing import Array1D, StateFunction
 
 log = logging.getLogger(__name__)
 
 
-# {{{ root solve
+class ImplicitSolver(Protocol):
+    def __call__(
+        self,
+        t: float,
+        y0: Array1D[np.floating[Any]],
+        c: Array1D[np.floating[Any]],
+        r: Array1D[np.floating[Any]],
+    ) -> Array1D[np.floating[Any]]:
+        r"""Find the root :math:`\mathbf{y}_{n + 1}` of implicit methods of the form
+
+        .. math::
+
+            \mathbf{y}_{n + 1}
+            - \mathbf{c}_{n + 1} \mathbf{f}(t_{n + 1}, \mathbf{y}_{n + 1})
+            = \mathbf{r}_n.
+
+        :arg t: known time of the solution :math:`\mathbf{y}`.
+        :arg y0: initial guess to the solution, mainly used by iterative methods.
+        :arg c: factor multiplying the nonlinear-right-hand side :math:`\mathbf{f}`.
+        :arg r: explicit terms in the equation that do not depend on
+            :math:`(t_{n + 1}, \mathbf{y}_{n + 1})`.
+        """
 
 
-def _solve_scalar(
-    f: StateFunction,
-    df: StateFunction | None,
-    t: float,
-    y0: Array,
-    c: Array,
-    r: Array,
-    **kwargs: Any,
-) -> Array:
-    import scipy.optimize as so
-
-    def func(y: Array) -> Array:
-        return np.array(y - c * f(t, y) - r)
-
-    def jac(y: Array) -> Array:
-        assert df is not None
-        return 1 - c * df(t, y)
-
-    result = so.root_scalar(  # ty: ignore[no-matching-overload]
-        f=func,
-        x0=y0,
-        fprime=jac if df is not None else None,
-        **kwargs,
-    )
-
-    return np.array(result.root)
-
-
-def _solve_vector(
-    f: StateFunction,
-    df: StateFunction | None,
-    t: float,
-    y0: Array,
-    c: Array,
-    r: Array,
-    **kwargs: Any,
-) -> Array:
-    import scipy.optimize as so
-
-    def func(y: Array) -> Array:
-        return np.array(y - c * f(t, y) - r, dtype=y0.dtype)
-
-    def jac(y: Array) -> Array:
-        assert df is not None
-        return np.array(np.eye(y.size, dtype=y0.dtype) - np.diag(c) @ df(t, y))
-
-    result = so.root(
-        func,
-        y0,
-        jac=jac if df is not None else None,
-        **kwargs,
-    )
-
-    return np.array(result.x)
-
-
-def solve(
-    f: StateFunction,
-    df: StateFunction | None,
-    t: float,
-    y0: Array,
-    c: Array,
-    r: Array,
-    **kwargs: Any,
-) -> Array:
-    r"""Solves an implicit update formula.
-
-    This function is meant to solve implicit equations of the form
-
-    .. math::
-
-        \mathbf{y}_{n + 1} = \sum_{k = 0}^{n + 1} c_k \mathbf{f}(t_k, \mathbf{y}_k).
-
-    Rearranging the implicit terms, we can write
-
-    .. math::
-
-        \mathbf{y}_{n + 1} - c_{n + 1} \mathbf{f}(t_{n + 1}, \mathbf{y}_{n + 1})
-        = \mathbf{r}_n,
-
-    and solve for the solution :math:`\mathbf{y}_{n + 1}`, where :math:`\mathbf{r}_n`
-    contains all the explicit terms. This is done by a root finding algorithm
-    provided by :func:`scipy.optimize.root`.
-
-    :arg f: right-hand side function.
-    :arg df: first-derivative (gradient or jacobian) of the right-hand side function
-        with respect to :math:`\mathbf{y}`.
-    :arg t: time at which the solution *y* is evaluated.
-    :arg y0: initial guess at the unknown solution at time *t* (this is usually
-        taken as :math:`\mathbf{y}_n`)
-    :arg c: constant for the source term :math:`\mathbf{f}` that corresponds to
-        the :attr:`~pycaputo.stepping.FractionalDifferentialEquationMethod.source`
-        term of an evolution equation.
-    :arg r: right-hand side term.
-
-    :returns: solution :math:`\mathbf{y}^*_{n + 1}` of the above root finding
-        problem.
+@dataclass(frozen=True, eq=False)
+class ScipySolver:
+    """A wrapper class around ``scipy.optimize`` used to solve the implicit
+    equation.
     """
 
-    if y0.size == 1:
-        return _solve_scalar(f, df, t, y0, c, r, **kwargs)
-    else:
-        return _solve_vector(f, df, t, y0, c, r, **kwargs)
+    __hash__ = None
 
+    f: StateFunction
+    """The differential equation right-hand side function."""
+    # NOTE: 'df' is typed as a 'StateFunction' for convenience, but it must
+    # return the Jacobian of 'f' (with shape ``(n, n)``), not an array with
+    # the same shape as the state.
+    df: StateFunction | None
+    r"""The Jacobian of :math:`\mathbf{f}`."""
+    kwargs: dict[str, Any] = field(default_factory=dict)
+    """Additional arguments to pass to the ``scipy`` solver."""
 
-# }}}
+    def __call__(
+        self,
+        t: float,
+        y0: Array1D[np.floating[Any]],
+        c: Array1D[np.floating[Any]],
+        r: Array1D[np.floating[Any]],
+    ) -> Array1D[np.floating[Any]]:
+        import scipy.optimize as so
+
+        assert c.shape == y0.shape, (
+            f"'c' shape {c.shape} does not match 'y0' shape {y0.shape}"
+        )
+
+        def func(y: Array1D[np.floating[Any]]) -> Array1D[np.floating[Any]]:
+            fv = self.f(t, y)
+            assert fv.shape == y.shape, (
+                f"'f' returned shape {fv.shape} for 'y' with shape {y.shape}"
+            )
+            return np.array(y - c * fv - r, dtype=y0.dtype)
+
+        def jac(y: Array1D[np.floating[Any]]) -> Array1D[np.floating[Any]]:
+            assert self.df is not None
+
+            df = np.atleast_2d(self.df(t, y))
+            assert df.shape == (y.size, y.size), (
+                f"'df' returned shape {df.shape} for 'y' with size {y.size}: "
+                f"expected {(y.size, y.size)}"
+            )
+            return np.eye(y.size, dtype=y0.dtype) - np.diag(c) @ df
+
+        # NOTE: the default `hybr` method seems to be working fast enough. For
+        # scalar methods, it's not really worth doing anything fancier either
+        result = so.root(
+            func,
+            y0,
+            jac=jac if self.df is not None else None,
+            **self.kwargs,
+        )
+
+        y = np.array(result.x)
+        if __debug__:
+            error = la.norm(y - c * self.f(t, y) - r)
+            rtol = 1.0e-6 * la.norm(y)
+            assert error < rtol, (error, rtol)
+
+        return y
