@@ -309,6 +309,10 @@ def singular_source(t: float, y: Array, *, alpha: float) -> Array:
     return np.array([gamma(1 + alpha)])
 
 
+def singular_source_jac(t: float, y: Array, *, alpha: float) -> Array:
+    return np.zeros((y.size, y.size), dtype=y.dtype)
+
+
 @pytest.mark.parametrize("mesh_type", ["uniform", "graded"])
 @pytest.mark.parametrize("alpha", [0.1, 0.5, 0.9])
 def test_singular_caputo_l1(mesh_type: str, alpha: float) -> None:
@@ -321,6 +325,7 @@ def test_singular_caputo_l1(mesh_type: str, alpha: float) -> None:
     """
 
     from pycaputo import fracevolve
+    from pycaputo.implicit import ScipySolver
     from pycaputo.utils import BlockTimer, EOCRecorder
 
     if mesh_type == "uniform":
@@ -335,7 +340,12 @@ def test_singular_caputo_l1(mesh_type: str, alpha: float) -> None:
 
     for n in [32, 64, 128, 256, 512]:
         m = fode_factory(caputo.L1, wrap=False, graded=graded)(alpha, n)
-        m = replace(m, source=partial(singular_source, alpha=alpha))
+        src = partial(singular_source, alpha=alpha)
+        m = replace(
+            m,
+            source=src,
+            implicit_solve=ScipySolver(src, partial(singular_source_jac, alpha=alpha)),
+        )
 
         with BlockTimer(name=m.name) as bt:
             result = fracevolve(m)
