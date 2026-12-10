@@ -22,7 +22,12 @@ if TYPE_CHECKING:
 
 
 @dataclass(frozen=True)
-class IntegratorState:
+class IntegratorCache:
+    pass
+
+
+@dataclass(frozen=True)
+class IntegratorState[IntegratorCacheT: IntegratorCache]:
     n: int
     """Current iteration."""
     t: float
@@ -34,6 +39,9 @@ class IntegratorState:
     """State variable at time :attr:`t`."""
     history: History
     """History up to time :attr:`t`."""
+
+    cache: IntegratorCacheT
+    """A cache for method specific values."""
 
     eest: float
     """Relative error estimate (useful when using adaptive step size)."""
@@ -198,18 +206,18 @@ def perform_step[D: FractionalOperator, F: StateFunction](
 
 
 @singledispatch
-def accumulate_init[D: FractionalOperator, F: StateFunction](
+def accumulate_init[D: FractionalOperator, F: StateFunction, C: IntegratorCache](
     m: FractionalDifferentialEquationMethod[D, F],
-    history: History,
+    state: IntegratorState[C],
 ) -> HistoryAccumulate:
     """Initialize the accumulation of the history terms for the method *m*."""
     raise NotImplementedError(type(m).__name__)
 
 
 @singledispatch
-def accumulate_history[D: FractionalOperator, F: StateFunction](
+def accumulate_history[D: FractionalOperator, F: StateFunction, C: IntegratorCache](
     m: FractionalDifferentialEquationMethod[D, F],
-    t: float,
+    state: IntegratorState[C],
     chunk: HistoryView,
     acc: HistoryAccumulate,
 ) -> HistoryAccumulate:
@@ -218,12 +226,10 @@ def accumulate_history[D: FractionalOperator, F: StateFunction](
 
 
 @singledispatch
-def advance_state[D: FractionalOperator, F: StateFunction](
+def advance_state[D: FractionalOperator, F: StateFunction, C: IntegratorCache](
     m: FractionalDifferentialEquationMethod[D, F],
-    t: float,
-    y: Array1D[np.floating[Any]],
+    state: IntegratorState[C],
     acc: HistoryAccumulate,
-    dt: float,
 ) -> AdvanceResult:
     """Advance the solution *y* to time *t* using the accumulated *acc*."""
     raise NotImplementedError(type(m).__name__)
