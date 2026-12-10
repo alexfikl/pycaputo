@@ -9,13 +9,13 @@ from functools import cached_property, singledispatch
 from typing import TYPE_CHECKING, Any
 
 from pycaputo.derivatives import FractionalOperator
+from pycaputo.history import History, HistoryView  # ruff: ignore[typing-only-first-party-import]
 from pycaputo.typing import Array1D, StateFunction
 
 if TYPE_CHECKING:
     import numpy as np
 
     from pycaputo.controller import Controller
-    from pycaputo.history import History, HistoryView
     from pycaputo.implicit import ImplicitSolver
 
 # {{{ FractionalDifferentialEquationMethod

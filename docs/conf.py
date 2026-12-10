@@ -284,7 +284,7 @@ nitpick_ignore_regex = [
     # NOTE: this is not a documented scipy class.
     ("py:class", r".*rv_frozen"),
     # NOTE: PEP 695 type parameters are not resolved by Sphinx.
-    ("py:class", r"^(D|F|P|R|T)$"),
+    ("py:class", r"^(D|F|P|R|T|C|IntegratorCacheT)$"),
     ("py:obj", r"^typing\.F$"),
 ]
 
