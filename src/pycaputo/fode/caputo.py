@@ -6,7 +6,6 @@ from __future__ import annotations
 import logging
 import math
 from dataclasses import dataclass
-from functools import cached_property
 from math import ceil
 from typing import TYPE_CHECKING, Any, override
 
@@ -19,6 +18,7 @@ from pycaputo.stepping import (
     AdvanceResult,
     FractionalDifferentialEquationMethod,
     HistoryAccumulate,
+    IntegratorCache,
     IntegratorState,
     accumulate_history,
     accumulate_init,
@@ -79,38 +79,41 @@ def _truncation_error(
 
 
 def _quadrature_rectangular_weights[F: StateFunction](
-    m: CaputoProductIntegrationMethod[F],
+    cache: CaputoProductIntegrationCache,
     t: float,
     ts: Array1D[np.floating[Any]],
 ) -> Array2D[np.floating[Any]]:
-    alpha = m.alpha
+    alpha = cache.alpha
+    g1p = cache.g1p
 
     dt = (t - ts).reshape(-1, 1)
-    omega = (dt[:-1] ** alpha - dt[1:] ** alpha) / gamma(1 + alpha)
+    omega = (dt[:-1] ** alpha - dt[1:] ** alpha) / g1p
 
     return omega
 
 
 def _quadrature_rectangular_last_weight[F: StateFunction](
-    m: CaputoProductIntegrationMethod[F],
+    cache: CaputoProductIntegrationCache,
     dt: float,
 ) -> Array1D[np.floating[Any]]:
-    return dt**m.alpha / gamma(1 + m.alpha)
+    return dt**cache.alpha / cache.g1p
 
 
 def _quadrature_trapezoidal_weights[F: StateFunction](
-    m: CaputoProductIntegrationMethod[F], t: float, ts: Array1D[np.floating[Any]]
+    cache: CaputoProductIntegrationCache,
+    t: float,
+    ts: Array1D[np.floating[Any]],
 ) -> Array:
     if ts.size < 2:
-        return np.zeros((ts.size, m.alpha.size), dtype=ts.dtype)
+        return np.zeros((ts.size, cache.alpha.size), dtype=ts.dtype)
+
     # get time history
     s = (t - ts).reshape(-1, 1)
     dt = np.diff(ts).reshape(-1, 1)
 
-    alpha = m.alpha
-    a1p = 1 + alpha
-    g1p = gamma(a1p)
-    g2p = a1p * g1p
+    alpha = cache.alpha
+    g1p = cache.g1p
+    g2p = cache.g2p
 
     # compute integrals
     I00 = s[0] ** alpha / g1p
@@ -127,23 +130,23 @@ def _quadrature_trapezoidal_weights[F: StateFunction](
 
 
 def _quadrature_trapezoidal_last_weight[F: StateFunction](
-    m: CaputoProductIntegrationMethod[F],
+    cache: CaputoProductIntegrationCache,
     dt: float,
 ) -> Array1D[np.floating[Any]]:
-    return dt**m.alpha / gamma(2 + m.alpha)
+    return dt**cache.alpha / cache.g2p
 
 
 def _quadrature_trapezoidal_extrapolate[F: StateFunction](
-    m: CaputoProductIntegrationMethod[F],
+    cache: CaputoProductIntegrationCache,
     t0: float | np.floating[Any],
     t1: np.floating[Any],
     fm1: Array1D[np.floating[Any]],
     t2: np.floating[Any],
     fm2: Array1D[np.floating[Any]],
 ) -> Array1D[np.floating[Any]]:
-    alpha = m.alpha
-    g1p = gamma(1 + alpha)
-    g2p = (1 + alpha) * g1p
+    alpha = cache.alpha
+    g1p = cache.g1p
+    g2p = cache.g2p
 
     # NOTE: this is a second-order extrapolation from (t[n - 2], t[n - 1])
     ts = t0 - t1
@@ -158,11 +161,11 @@ def _quadrature_trapezoidal_extrapolate[F: StateFunction](
     return result
 
 
-def _quadrature_l1_weights[F: StateFunction](
-    m: L1[F], t: float, ts: Array1D[np.floating[Any]]
+def _quadrature_l1_weights(
+    cache: L1Cache, t: float, ts: Array1D[np.floating[Any]]
 ) -> Array2D[np.floating[Any]]:
-    alpha = m.alpha
-    g2m = gamma(2 - alpha)
+    alpha = cache.alpha
+    g2m = cache.g2m
 
     s = (t - ts).reshape(-1, 1)
     dt = np.diff(ts).reshape(-1, 1)
@@ -193,14 +196,20 @@ class CaputoProductIntegrationMethod[F: StateFunction](
             if not all(isinstance(d, CaputoDerivative) for d in self.ds):
                 raise TypeError(f"Expected 'CaputoDerivative' operators: {self.ds}")
 
-    @cached_property
+    @property
     @override
     def derivative_order(self) -> tuple[float, ...]:
         return tuple([d.alpha for d in self.ds])
 
-    @cached_property
-    def alpha(self) -> Array1D[np.floating[Any]]:
-        return np.array([d.alpha for d in self.ds])
+
+@dataclass(frozen=True)
+class CaputoProductIntegrationCache(IntegratorCache):
+    alpha: Array1D[np.floating[Any]]
+    """Caputo derivative order."""
+    g1p: Array1D[np.floating[Any]]
+    r""":math:`\Gamma(1 + \alpha)`."""
+    g2p: Array1D[np.floating[Any]]
+    r""":math:`\Gamma(2 + \alpha)`."""
 
 
 @make_integrator_state.register(CaputoProductIntegrationMethod)
@@ -209,7 +218,7 @@ def _make_integrator_state_caputo_pi[F: StateFunction](
     history: History | None = None,
     *,
     dtinit: float | None = None,
-) -> IntegratorState:
+) -> IntegratorState[CaputoProductIntegrationCache]:
     from pycaputo.fode.base import make_integrator_state_default
 
     y0 = m.y0[0]
@@ -222,14 +231,24 @@ def _make_integrator_state_caputo_pi[F: StateFunction](
         history = make_in_memory_history(n, y0.shape, dtype=y0.dtype)
     history = history.add(t0, m.source(t0, y0))
 
-    return make_integrator_state_default(m, history, dtinit=dtinit)
+    # NOTE: this might seem silly, but for large-dimensional systems, we need
+    # to recompute gamma(1 + a) and gamma(2 + a) many times per step.
+    alpha = np.array([d.alpha for d in m.ds], dtype=y0.dtype)
+    g1p = gamma(1 + alpha)
+    cache = CaputoProductIntegrationCache(
+        alpha=alpha,
+        g1p=g1p,
+        g2p=(1 + alpha) * g1p,
+    )
+
+    return make_integrator_state_default(m, history, cache, dtinit=dtinit)
 
 
 @perform_step.register(CaputoProductIntegrationMethod)
 def _perform_step_caputo_pi[F: StateFunction](
     m: CaputoProductIntegrationMethod[F],
-    state: IntegratorState,
-) -> IntegratorState:
+    state: IntegratorState[CaputoProductIntegrationCache],
+) -> IntegratorState[CaputoProductIntegrationCache]:
     from pycaputo.fode.base import perform_step_default
 
     return perform_step_default(m, state)
@@ -260,9 +279,9 @@ class ForwardEulerAccumulate(HistoryAccumulate):
 @accumulate_init.register(ForwardEuler)
 def _accumulate_init_forward_euler[F: StateFunction](
     m: ForwardEuler[F],
-    history: History,
+    state: IntegratorState[CaputoProductIntegrationCache],
 ) -> ForwardEulerAccumulate:
-    value = np.zeros(history.shape, dtype=history.dtype)
+    value = np.zeros(state.history.shape, dtype=state.history.dtype)
     return ForwardEulerAccumulate(
         value,  # ty: ignore[invalid-argument-type]
         np.float64(0.0),
@@ -273,11 +292,12 @@ def _accumulate_init_forward_euler[F: StateFunction](
 @accumulate_history.register(ForwardEuler)
 def _accumulate_history_forward_euler[F: StateFunction](
     m: ForwardEuler[F],
-    t: float,
+    state: IntegratorState[CaputoProductIntegrationCache],
     chunk: HistoryView,
     acc: ForwardEulerAccumulate,
 ) -> ForwardEulerAccumulate:
-    omega = _quadrature_rectangular_weights(m, t, chunk.ts)
+    t = state.t + state.dt
+    omega = _quadrature_rectangular_weights(state.cache, t, chunk.ts)
     value = acc.value + np.einsum("ij,ij->j", omega, chunk.storage[:-1])
 
     return ForwardEulerAccumulate(value, chunk.ts[-1], chunk.storage[-1])
@@ -286,18 +306,19 @@ def _accumulate_history_forward_euler[F: StateFunction](
 @advance_state.register(ForwardEuler)
 def _advance_state_forward_euler[F: StateFunction](
     m: ForwardEuler[F],
-    t: float,
-    y: Array1D[np.floating[Any]],
+    state: IntegratorState[CaputoProductIntegrationCache],
     acc: ForwardEulerAccumulate,
-    dt: float,
 ) -> AdvanceResult:
+    t = state.t + state.dt
+    alpha = state.cache.alpha
+
     # add initial condition
     ynext = _update_caputo_initial_condition(acc.value, m.y0, t - m.control.tstart)
     # add terminal state
-    omega = _quadrature_rectangular_last_weight(m, dt)
+    omega = _quadrature_rectangular_last_weight(state.cache, state.dt)
     ynext += omega * acc.fprev
 
-    trunc = _truncation_error(m.control, m.alpha, t, ynext, t - dt, y)
+    trunc = _truncation_error(m.control, alpha, t, ynext, state.t, state.y)
     return AdvanceResult(ynext, trunc, m.source(t, ynext))
 
 
@@ -337,9 +358,9 @@ class BackwardEulerAccumulate(HistoryAccumulate):
 @accumulate_init.register(BackwardEuler)
 def _accumulate_init_backward_euler[F: StateFunction](
     m: BackwardEuler[F],
-    history: History,
+    state: IntegratorState[CaputoProductIntegrationCache],
 ) -> BackwardEulerAccumulate:
-    value = np.zeros(history.shape, dtype=history.dtype)
+    value = np.zeros(state.history.shape, dtype=state.history.dtype)
     return BackwardEulerAccumulate(
         value,  # ty: ignore[invalid-argument-type]
         np.float64(0.0),
@@ -350,11 +371,12 @@ def _accumulate_init_backward_euler[F: StateFunction](
 @accumulate_history.register(BackwardEuler)
 def _accumulate_history_backward_euler[F: StateFunction](
     m: BackwardEuler[F],
-    t: float,
+    state: IntegratorState[CaputoProductIntegrationCache],
     chunk: HistoryView,
     acc: BackwardEulerAccumulate,
 ) -> BackwardEulerAccumulate:
-    omega = _quadrature_rectangular_weights(m, t, chunk.ts)
+    t = state.t + state.dt
+    omega = _quadrature_rectangular_weights(state.cache, t, chunk.ts)
     value = acc.value + np.einsum("ij,ij->j", omega, chunk.storage[1:])
 
     return BackwardEulerAccumulate(value, chunk.ts[-1], chunk.storage[-1])
@@ -363,20 +385,20 @@ def _accumulate_history_backward_euler[F: StateFunction](
 @advance_state.register(BackwardEuler)
 def _advance_state_backward_euler[F: StateFunction](
     m: BackwardEuler[F],
-    t: float,
-    y: Array1D[np.floating[Any]],
+    state: IntegratorState[CaputoProductIntegrationCache],
     acc: BackwardEulerAccumulate,
-    dt: float,
 ) -> AdvanceResult:
+    t = state.t + state.dt
+
     # add initial condition
     ynext = _update_caputo_initial_condition(acc.value, m.y0, t - m.control.tstart)
     # solve terminal state
-    omega = _quadrature_rectangular_last_weight(m, dt)
+    omega = _quadrature_rectangular_last_weight(state.cache, state.dt)
 
     assert m.implicit_solve is not None
-    ynext = m.implicit_solve(t, y, omega, ynext)
+    ynext = m.implicit_solve(t, state.y, omega, ynext)
 
-    trunc = _truncation_error(m.control, m.alpha, t, ynext, t - dt, y)
+    trunc = _truncation_error(m.control, state.cache.alpha, t, ynext, state.t, state.y)
     return AdvanceResult(ynext, trunc, m.source(t, ynext))
 
 
@@ -446,9 +468,9 @@ class WeightedEulerAccumulate(HistoryAccumulate):
 @accumulate_init.register(WeightedEuler)
 def _accumulate_init_weighted_euler[F: StateFunction](
     m: WeightedEuler[F],
-    history: History,
+    state: IntegratorState[CaputoProductIntegrationCache],
 ) -> WeightedEulerAccumulate:
-    value = np.zeros(history.shape, dtype=history.dtype)
+    value = np.zeros(state.history.shape, dtype=state.history.dtype)
     return WeightedEulerAccumulate(
         value,  # ty: ignore[invalid-argument-type]
         np.float64(0.0),
@@ -459,12 +481,13 @@ def _accumulate_init_weighted_euler[F: StateFunction](
 @accumulate_history.register(WeightedEuler)
 def _accumulate_history_weighted_euler[F: StateFunction](
     m: WeightedEuler[F],
-    t: float,
+    state: IntegratorState[CaputoProductIntegrationCache],
     chunk: HistoryView,
     acc: WeightedEulerAccumulate,
 ) -> WeightedEulerAccumulate:
     theta = m.theta
-    omega = _quadrature_rectangular_weights(m, t, chunk.ts)
+    t = state.t + state.dt
+    omega = _quadrature_rectangular_weights(state.cache, t, chunk.ts)
     fs = chunk.storage
 
     value = acc.value
@@ -483,23 +506,23 @@ def _accumulate_history_weighted_euler[F: StateFunction](
 @advance_state.register(WeightedEuler)
 def _advance_state_weighted_euler[F: StateFunction](
     m: WeightedEuler[F],
-    t: float,
-    y: Array1D[np.floating[Any]],
+    state: IntegratorState[CaputoProductIntegrationCache],
     acc: WeightedEulerAccumulate,
-    dt: float,
 ) -> AdvanceResult:
+    t = state.t + state.dt
+
     # add initial condition
     ynext = _update_caputo_initial_condition(acc.value, m.y0, t - m.control.tstart)
 
     # add terminal state
-    omega = _quadrature_rectangular_last_weight(m, dt)
+    omega = _quadrature_rectangular_last_weight(state.cache, state.dt)
     ynext += m.theta * omega * acc.fprev
 
     if abs(m.theta - 1.0) > acc.eps:
         assert m.implicit_solve is not None
-        ynext = m.implicit_solve(t, y, (1 - m.theta) * omega, ynext)
+        ynext = m.implicit_solve(t, state.y, (1 - m.theta) * omega, ynext)
 
-    trunc = _truncation_error(m.control, m.alpha, t, ynext, t - dt, y)
+    trunc = _truncation_error(m.control, state.cache.alpha, t, ynext, state.t, state.y)
     return AdvanceResult(ynext, trunc, m.source(t, ynext))
 
 
@@ -543,9 +566,9 @@ class TrapezoidalAccumulate(HistoryAccumulate):
 @accumulate_init.register(Trapezoidal)
 def _accumulate_init_trapezoidal[F: StateFunction](
     m: Trapezoidal[F],
-    history: History,
+    state: IntegratorState[CaputoProductIntegrationCache],
 ) -> TrapezoidalAccumulate:
-    value = np.zeros(history.shape, dtype=history.dtype)
+    value = np.zeros(state.history.shape, dtype=state.history.dtype)
     return TrapezoidalAccumulate(
         value,  # ty: ignore[invalid-argument-type]
         np.float64(0.0),
@@ -556,11 +579,12 @@ def _accumulate_init_trapezoidal[F: StateFunction](
 @accumulate_history.register(Trapezoidal)
 def _accumulate_history_trapezoidal[F: StateFunction](
     m: Trapezoidal[F],
-    t: float,
+    state: IntegratorState[CaputoProductIntegrationCache],
     chunk: HistoryView,
     acc: TrapezoidalAccumulate,
 ) -> TrapezoidalAccumulate:
-    omega = _quadrature_trapezoidal_weights(m, t, chunk.ts)
+    t = state.t + state.dt
+    omega = _quadrature_trapezoidal_weights(state.cache, t, chunk.ts)
     value = acc.value + np.einsum("ij,ij->j", omega, chunk.storage)
 
     return TrapezoidalAccumulate(value, chunk.ts[-1], chunk.storage[-1])
@@ -569,22 +593,22 @@ def _accumulate_history_trapezoidal[F: StateFunction](
 @advance_state.register(Trapezoidal)
 def _advance_state_trapezoidal[F: StateFunction](
     m: Trapezoidal[F],
-    t: float,
-    y: Array1D[np.floating[Any]],
+    state: IntegratorState[CaputoProductIntegrationCache],
     acc: TrapezoidalAccumulate,
-    dt: float,
 ) -> AdvanceResult:
+    t = state.t + state.dt
+
     # add initial condition
     ynext = _update_caputo_initial_condition(acc.value, m.y0, t - m.control.tstart)
 
     # solve terminal state
-    omega = _quadrature_trapezoidal_last_weight(m, dt)
-    ynext += m.alpha * omega * acc.fprev
+    omega = _quadrature_trapezoidal_last_weight(state.cache, state.dt)
+    ynext += state.cache.alpha * omega * acc.fprev
 
     assert m.implicit_solve is not None
-    ynext = m.implicit_solve(t, y, omega, ynext)
+    ynext = m.implicit_solve(t, state.y, omega, ynext)
 
-    trunc = _truncation_error(m.control, m.alpha, t, ynext, t - dt, y)
+    trunc = _truncation_error(m.control, state.cache.alpha, t, ynext, state.t, state.y)
     return AdvanceResult(ynext, trunc, m.source(t, ynext))
 
 
@@ -618,24 +642,25 @@ class ExplicitTrapezoidalAccumulate(HistoryAccumulate):
 @accumulate_init.register(ExplicitTrapezoidal)
 def _accumulate_init_explicit_trapezoidal[F: StateFunction](
     m: ExplicitTrapezoidal[F],
-    history: History,
+    state: IntegratorState[CaputoProductIntegrationCache],
 ) -> ExplicitTrapezoidalAccumulate:
-    value = np.zeros(history.shape, dtype=history.dtype)
+    value = np.zeros(state.history.shape, dtype=state.history.dtype)
     return ExplicitTrapezoidalAccumulate(
         value,  # ty: ignore[invalid-argument-type]
         np.empty(0, dtype=np.float64),
-        np.empty((0, *history.shape), dtype=history.dtype),  # ty: ignore[invalid-argument-type]
+        np.empty((0, *state.history.shape), dtype=state.history.dtype),  # ty: ignore[invalid-argument-type]
     )
 
 
 @accumulate_history.register(ExplicitTrapezoidal)
 def _accumulate_history_explicit_trapezoidal[F: StateFunction](
     m: ExplicitTrapezoidal[F],
-    t: float,
+    state: IntegratorState[CaputoProductIntegrationCache],
     chunk: HistoryView,
     acc: ExplicitTrapezoidalAccumulate,
 ) -> ExplicitTrapezoidalAccumulate:
-    omega = _quadrature_trapezoidal_weights(m, t, chunk.ts)
+    t = state.t + state.dt
+    omega = _quadrature_trapezoidal_weights(state.cache, t, chunk.ts)
     value = acc.value + np.einsum("ij,ij->j", omega, chunk.storage)
 
     return ExplicitTrapezoidalAccumulate(
@@ -646,28 +671,28 @@ def _accumulate_history_explicit_trapezoidal[F: StateFunction](
 @advance_state.register(ExplicitTrapezoidal)
 def _advance_state_explicit_trapezoidal[F: StateFunction](
     m: ExplicitTrapezoidal[F],
-    t: float,
-    y: Array1D[np.floating[Any]],
+    state: IntegratorState[CaputoProductIntegrationCache],
     acc: ExplicitTrapezoidalAccumulate,
-    dt: float,
 ) -> AdvanceResult:
+    t = state.t + state.dt
+
     # add initial condition
     ynext = _update_caputo_initial_condition(acc.value, m.y0, t - m.control.tstart)
 
     # solve terminal state
     if acc.tlast.size < 2:
         # NOTE: this is one step of forward Euler
-        omega = _quadrature_rectangular_last_weight(m, dt)
+        omega = _quadrature_rectangular_last_weight(state.cache, state.dt)
         ynext += omega * acc.flast[-1]
     else:
         assert acc.tlast.size == 2
         assert acc.flast.shape[0] == 2
 
         ynext += _quadrature_trapezoidal_extrapolate(
-            m, t, acc.tlast[-1], acc.flast[-1], acc.tlast[-2], acc.flast[-2]
+            state.cache, t, acc.tlast[-1], acc.flast[-1], acc.tlast[-2], acc.flast[-2]
         )
 
-    trunc = _truncation_error(m.control, m.alpha, t, ynext, t - dt, y)
+    trunc = _truncation_error(m.control, state.cache.alpha, t, ynext, state.t, state.y)
     return AdvanceResult(ynext, trunc, m.source(t, ynext))
 
 
@@ -786,9 +811,9 @@ class CaputoPredictorCorrectorAccumulate(HistoryAccumulate):
 @accumulate_init.register(CaputoPredictorCorrectorMethod)
 def _accumulate_init_predictor_corrector[F: StateFunction](
     m: CaputoPredictorCorrectorMethod[F],
-    history: History,
+    state: IntegratorState[CaputoProductIntegrationCache],
 ) -> CaputoPredictorCorrectorAccumulate:
-    value = np.zeros(history.shape, dtype=history.dtype)
+    value = np.zeros(state.history.shape, dtype=state.history.dtype)
     return CaputoPredictorCorrectorAccumulate(
         value,  # ty: ignore[invalid-argument-type]
         np.copy(value),
@@ -799,14 +824,15 @@ def _accumulate_init_predictor_corrector[F: StateFunction](
 @accumulate_history.register(CaputoPredictorCorrectorMethod)
 def _accumulate_history_predictor_corrector[F: StateFunction](
     m: CaputoPredictorCorrectorMethod[F],
-    t: float,
+    state: IntegratorState[CaputoProductIntegrationCache],
     chunk: HistoryView,
     acc: CaputoPredictorCorrectorAccumulate,
 ) -> CaputoPredictorCorrectorAccumulate:
-    omega = _quadrature_rectangular_weights(m, t, chunk.ts)
+    t = state.t + state.dt
+    omega = _quadrature_rectangular_weights(state.cache, t, chunk.ts)
     yp = acc.yp + np.einsum("ij,ij->j", omega, chunk.storage[:-1])
 
-    omega = _quadrature_trapezoidal_weights(m, t, chunk.ts)
+    omega = _quadrature_trapezoidal_weights(state.cache, t, chunk.ts)
     yc = acc.value + np.einsum("ij,ij->j", omega, chunk.storage)
 
     return CaputoPredictorCorrectorAccumulate(yc, yp, np.copy(chunk.storage[-1]))
@@ -815,24 +841,24 @@ def _accumulate_history_predictor_corrector[F: StateFunction](
 @advance_state.register(CaputoPredictorCorrectorMethod)
 def _advance_state_predictor_corrector[F: StateFunction](
     m: CaputoPredictorCorrectorMethod[F],
-    t: float,
-    y: Array1D[np.floating[Any]],
+    state: IntegratorState[CaputoProductIntegrationCache],
     acc: CaputoPredictorCorrectorAccumulate,
-    dt: float,
 ) -> AdvanceResult:
+    t = state.t + state.dt
+
     # add initial condition
-    y0 = np.zeros_like(y)
+    y0 = np.zeros_like(state.y)
     y0 = _update_caputo_initial_condition(y0, m.y0, t - m.control.tstart)
 
     yp = y0 + acc.yp
     yc_acc = y0 + acc.value
 
     # add terminal state
-    omega = _quadrature_rectangular_last_weight(m, dt)
+    omega = _quadrature_rectangular_last_weight(state.cache, state.dt)
     yp += omega * acc.fprev
 
-    omega = _quadrature_trapezoidal_last_weight(m, dt)
-    yc_acc += m.alpha * omega * acc.fprev
+    omega = _quadrature_trapezoidal_last_weight(state.cache, state.dt)
+    yc_acc += state.cache.alpha * omega * acc.fprev
 
     # corrector iterations
     yc = yp
@@ -843,7 +869,7 @@ def _advance_state_predictor_corrector[F: StateFunction](
     ynext = yc
     fnext = fp if isinstance(m, PEC) else m.source(t, ynext)
 
-    trunc = _truncation_error(m.control, m.alpha, t, ynext, t - dt, y)
+    trunc = _truncation_error(m.control, state.cache.alpha, t, ynext, state.t, state.y)
     return AdvanceResult(ynext, trunc, fnext)
 
 
@@ -877,24 +903,25 @@ class ModifiedPECEAccumulate(HistoryAccumulate):
 @accumulate_init.register(ModifiedPECE)
 def _accumulate_init_modified_pece[F: StateFunction](
     m: ModifiedPECE[F],
-    history: History,
+    state: IntegratorState[CaputoProductIntegrationCache],
 ) -> ModifiedPECEAccumulate:
-    value = np.zeros(history.shape, dtype=history.dtype)
+    value = np.zeros(state.history.shape, dtype=state.history.dtype)
     return ModifiedPECEAccumulate(
         value,  # ty: ignore[invalid-argument-type]
         np.empty(0, dtype=np.float64),
-        np.empty((0, *history.shape), dtype=history.dtype),  # ty: ignore[invalid-argument-type]
+        np.empty((0, *state.history.shape), dtype=state.history.dtype),  # ty: ignore[invalid-argument-type]
     )
 
 
 @accumulate_history.register(ModifiedPECE)
 def _accumulate_history_modified_pece[F: StateFunction](
     m: ModifiedPECE[F],
-    t: float,
+    state: IntegratorState[CaputoProductIntegrationCache],
     chunk: HistoryView,
     acc: ModifiedPECEAccumulate,
 ) -> ModifiedPECEAccumulate:
-    omega = _quadrature_trapezoidal_weights(m, t, chunk.ts)
+    t = state.t + state.dt
+    omega = _quadrature_trapezoidal_weights(state.cache, t, chunk.ts)
     value = acc.value + np.einsum("ij,ij->j", omega, chunk.storage)
 
     return ModifiedPECEAccumulate(
@@ -905,19 +932,19 @@ def _accumulate_history_modified_pece[F: StateFunction](
 @advance_state.register(ModifiedPECE)
 def _advance_state_modified_pece[F: StateFunction](
     m: ModifiedPECE[F],
-    t: float,
-    y: Array1D[np.floating[Any]],
+    state: IntegratorState[CaputoProductIntegrationCache],
     acc: ModifiedPECEAccumulate,
-    dt: float,
 ) -> AdvanceResult:
+    t = state.t + state.dt
+
     # add initial condition
-    y0 = np.zeros_like(y)
+    y0 = np.zeros_like(state.y)
     y0 = _update_caputo_initial_condition(y0, m.y0, t - m.control.tstart)
 
     # add terminal state
     if acc.tlast.size < 2:
         # NOTE: this is a forward Euler for the first step
-        omega = _quadrature_rectangular_last_weight(m, dt)
+        omega = _quadrature_rectangular_last_weight(state.cache, state.dt)
         yp = y0 + acc.value + omega * acc.flast[-1]
     else:
         # NOTE: otherwise, we extrapolate the trapezoidal
@@ -925,12 +952,17 @@ def _advance_state_modified_pece[F: StateFunction](
             y0
             + acc.value
             + _quadrature_trapezoidal_extrapolate(
-                m, t, acc.tlast[-1], acc.flast[-1], acc.tlast[-2], acc.flast[-2]
+                state.cache,
+                t,
+                acc.tlast[-1],
+                acc.flast[-1],
+                acc.tlast[-2],
+                acc.flast[-2],
             )
         )
 
-    omega = _quadrature_trapezoidal_last_weight(m, dt)
-    yc_acc = y0 + acc.value + m.alpha * omega * acc.flast[-1]
+    omega = _quadrature_trapezoidal_last_weight(state.cache, state.dt)
+    yc_acc = y0 + acc.value + state.cache.alpha * omega * acc.flast[-1]
 
     # corrector iterations
     yc = yp
@@ -941,7 +973,7 @@ def _advance_state_modified_pece[F: StateFunction](
     ynext = yc
     fnext = m.source(t, ynext)
 
-    trunc = _truncation_error(m.control, m.alpha, t, ynext, t - dt, y)
+    trunc = _truncation_error(m.control, state.cache.alpha, t, ynext, state.t, state.y)
     return AdvanceResult(ynext, trunc, fnext)
 
 
@@ -949,6 +981,14 @@ def _advance_state_modified_pece[F: StateFunction](
 
 
 # {{{ L1 method
+
+
+@dataclass(frozen=True)
+class L1Cache(IntegratorCache):
+    alpha: Array1D[np.floating[Any]]
+    """Caputo derivative order."""
+    g2m: Array1D[np.floating[Any]]
+    r""":math:`\Gamma(2 - \alpha)`."""
 
 
 @dataclass(frozen=True)
@@ -971,14 +1011,10 @@ class L1[F: StateFunction](FractionalDifferentialEquationMethod[CaputoDerivative
                     "an 'implicit_solve'"
                 )
 
-    @cached_property
+    @property
     @override
     def derivative_order(self) -> tuple[float, ...]:
         return tuple([d.alpha for d in self.ds])
-
-    @cached_property
-    def alpha(self) -> Array1D[np.floating[Any]]:
-        return np.array([d.alpha for d in self.ds])
 
     @property
     @override
@@ -997,7 +1033,7 @@ def _make_integrator_state_caputo_l1[F: StateFunction](
     history: History | None = None,
     *,
     dtinit: float | None = None,
-) -> IntegratorState:
+) -> IntegratorState[L1Cache]:
     from pycaputo.fode.base import make_integrator_state_default
 
     y0 = m.y0[0]
@@ -1008,14 +1044,17 @@ def _make_integrator_state_caputo_l1[F: StateFunction](
         history = make_in_memory_history(n, y0.shape, dtype=y0.dtype)
     history = history.add(m.control.tstart, y0)
 
-    return make_integrator_state_default(m, history, dtinit=dtinit)
+    alpha = np.array([d.alpha for d in m.ds])
+    cache = L1Cache(alpha=alpha, g2m=gamma(2 - alpha))
+
+    return make_integrator_state_default(m, history, cache, dtinit=dtinit)
 
 
 @perform_step.register(L1)
 def _perform_step_caputo_l1[F: StateFunction](
     m: L1[F],
-    state: IntegratorState,
-) -> IntegratorState:
+    state: IntegratorState[L1Cache],
+) -> IntegratorState[L1Cache]:
     from pycaputo.fode.base import perform_step_default
 
     return perform_step_default(m, state)
@@ -1024,20 +1063,21 @@ def _perform_step_caputo_l1[F: StateFunction](
 @accumulate_init.register(L1)
 def _accumulate_init_caputo_l1[F: StateFunction](
     m: L1[F],
-    history: History,
+    state: IntegratorState[L1Cache],
 ) -> L1Accumulate:
-    value = np.zeros(history.shape, dtype=history.dtype)
+    value = np.zeros(state.history.shape, dtype=state.history.dtype)
     return L1Accumulate(value)  # ty: ignore[invalid-argument-type]
 
 
 @accumulate_history.register(L1)
 def _accumulate_history_caputo_l1[F: StateFunction](
     m: L1[F],
-    t: float,
+    state: IntegratorState[L1Cache],
     chunk: HistoryView,
     acc: L1Accumulate,
 ) -> L1Accumulate:
-    omega = _quadrature_l1_weights(m, t, chunk.ts)
+    t = state.t + state.dt
+    omega = _quadrature_l1_weights(state.cache, t, chunk.ts)
     value = acc.value + np.einsum("ij,ij->j", omega, np.diff(chunk.storage, axis=0))
 
     return L1Accumulate(value)
@@ -1046,20 +1086,19 @@ def _accumulate_history_caputo_l1[F: StateFunction](
 @advance_state.register(L1)
 def _advance_state_caputo_l1[F: StateFunction](
     m: L1[F],
-    t: float,
-    y: Array1D[np.floating[Any]],
+    state: IntegratorState[L1Cache],
     acc: L1Accumulate,
-    dt: float,
 ) -> AdvanceResult:
+    t = state.t + state.dt
     ynext = acc.value
 
     # add terminal state
-    omega = dt**m.alpha * gamma(2 - m.alpha)
+    omega = state.dt**state.cache.alpha * state.cache.g2m
 
     assert m.implicit_solve is not None
-    ynext = m.implicit_solve(t, y, omega, y - omega * ynext)
+    ynext = m.implicit_solve(t, state.y, omega, state.y - omega * ynext)
 
-    trunc = _truncation_error(m.control, m.alpha, t, ynext, t - dt, y)
+    trunc = _truncation_error(m.control, state.cache.alpha, t, ynext, state.t, state.y)
     return AdvanceResult(ynext, trunc, ynext)
 
 

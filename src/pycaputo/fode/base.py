@@ -12,6 +12,7 @@ import numpy as np
 from pycaputo.derivatives import FractionalOperator
 from pycaputo.stepping import (
     FractionalDifferentialEquationMethod,
+    IntegratorCache,
     IntegratorState,
 )
 from pycaputo.typing import StateFunction
@@ -22,12 +23,17 @@ if TYPE_CHECKING:
 log = logging.getLogger(__name__)
 
 
-def make_integrator_state_default[D: FractionalOperator, F: StateFunction](
+def make_integrator_state_default[
+    D: FractionalOperator,
+    F: StateFunction,
+    C: IntegratorCache,
+](
     m: FractionalDifferentialEquationMethod[D, F],
     history: History,
+    cache: C,
     *,
     dtinit: float | None = None,
-) -> IntegratorState:
+) -> IntegratorState[C]:
     from pycaputo.controller import estimate_initial_time_step
 
     t = m.control.tstart
@@ -50,6 +56,7 @@ def make_integrator_state_default[D: FractionalOperator, F: StateFunction](
         dt=dt,
         y=y0,
         history=history,
+        cache=cache,
         eest=0.0,
         q=0.0,
         trunc=np.zeros_like(y0),
@@ -57,10 +64,10 @@ def make_integrator_state_default[D: FractionalOperator, F: StateFunction](
     )
 
 
-def perform_step_default[D: FractionalOperator, F: StateFunction](
+def perform_step_default[D: FractionalOperator, F: StateFunction, C: IntegratorCache](
     m: FractionalDifferentialEquationMethod[D, F],
-    state: IntegratorState,
-) -> IntegratorState:
+    state: IntegratorState[C],
+) -> IntegratorState[C]:
     from pycaputo.controller import (
         AdaptiveController,
         StepEstimateError,
@@ -77,13 +84,13 @@ def perform_step_default[D: FractionalOperator, F: StateFunction](
     nrejects = 0
 
     while True:
-        tnext = t + dt
+        state = replace(state, dt=dt)
 
         # advance solution
-        acc = accumulate_init(m, h)
+        acc = accumulate_init(m, state)
         for chunk in h.intervals():
-            acc = accumulate_history(m, tnext, chunk, acc)
-        result = advance_state(m, tnext, yprev, acc, dt)
+            acc = accumulate_history(m, state, chunk, acc)
+        result = advance_state(m, state, acc)
 
         # determine the next time step
         try:
@@ -101,10 +108,10 @@ def perform_step_default[D: FractionalOperator, F: StateFunction](
                 return replace(
                     state,
                     n=state.n + 1,
-                    t=tnext,
+                    t=t + dt,
                     dt=dtnext,
                     y=result.y,
-                    history=h.add(tnext, result.storage),
+                    history=h.add(t + dt, result.storage),
                     eest=eest,
                     q=q,
                     trunc=result.trunc,
