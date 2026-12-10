@@ -208,6 +208,15 @@ def _make_integrator_state_integrate_fire[F: IntegrateFireModel](
         n = m.control.nsteps or 512
         history = make_in_memory_history(n, y0.shape, dtype=y0.dtype)
 
+    if history.size != 0:
+        raise ValueError(f"'history' must be empty: got size={history.size}")
+
+    if history.dtype != y0.dtype:
+        raise ValueError(
+            "'history' dtype does not match initial condition: "
+            f"got {history.dtype} (expected {y0.dtype})"
+        )
+
     history = history.add(t, np.zeros_like(y0))
 
     alpha = np.array([d.alpha for d in m.ds], dtype=y0.dtype)

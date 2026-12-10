@@ -120,6 +120,15 @@ def _make_integrator_state_caputo_fabrizio_atangana_seda[F: StateFunction](
             f"{history.storage.shape[0]}"
         )
 
+    if history.size != 0:
+        raise ValueError(f"'history' must be empty: got size={history.size}")
+
+    if history.dtype != y0.dtype:
+        raise ValueError(
+            "'history' dtype does not match initial condition: "
+            f"got {history.dtype} (expected {y0.dtype})"
+        )
+
     from pycaputo.fode.base import make_integrator_state_default
 
     history = history.add(t0, m.source(t0, y0))

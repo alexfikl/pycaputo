@@ -190,6 +190,16 @@ def _make_integrator_state_vo_caputo_backward_euler[F: StateFunction](
 
         n = m.control.nsteps or 512
         history = make_in_memory_history(n, y0.shape, dtype=y0.dtype)
+
+    if history.size != 0:
+        raise ValueError(f"'history' must be empty: got size={history.size}")
+
+    if history.dtype != y0.dtype:
+        raise ValueError(
+            "'history' dtype does not match initial condition: "
+            f"got {history.dtype} (expected {y0.dtype})"
+        )
+
     history = history.add(t0, m.source(t0, y0))
 
     cache = VariableExponentialBackwardEulerCache(

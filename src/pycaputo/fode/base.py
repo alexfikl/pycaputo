@@ -7,8 +7,6 @@ import logging
 from dataclasses import replace
 from typing import TYPE_CHECKING
 
-import numpy as np
-
 from pycaputo.derivatives import FractionalOperator
 from pycaputo.stepping import (
     FractionalDifferentialEquationMethod,

@@ -229,6 +229,16 @@ def _make_integrator_state_caputo_pi[F: StateFunction](
 
         n = m.control.nsteps or 512
         history = make_in_memory_history(n, y0.shape, dtype=y0.dtype)
+
+    if history.size != 0:
+        raise ValueError(f"'history' must be empty: got size={history.size}")
+
+    if history.dtype != y0.dtype:
+        raise ValueError(
+            "'history' dtype does not match initial condition: "
+            f"got {history.dtype} (expected {y0.dtype})"
+        )
+
     history = history.add(t0, m.source(t0, y0))
 
     # NOTE: this might seem silly, but for large-dimensional systems, we need
@@ -1027,6 +1037,16 @@ def _make_integrator_state_caputo_l1[F: StateFunction](
 
         n = m.control.nsteps or 512
         history = make_in_memory_history(n, y0.shape, dtype=y0.dtype)
+
+    if history.size != 0:
+        raise ValueError(f"'history' must be empty: got size={history.size}")
+
+    if history.dtype != y0.dtype:
+        raise ValueError(
+            "'history' dtype does not match initial condition: "
+            f"got {history.dtype} (expected {y0.dtype})"
+        )
+
     history = history.add(m.control.tstart, y0)
 
     alpha = np.array([d.alpha for d in m.ds], dtype=y0.dtype)
