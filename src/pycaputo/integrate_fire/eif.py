@@ -13,6 +13,7 @@ from pycaputo.integrate_fire.base import (
     IntegrateFireAdvanceResult,
     IntegrateFireMethod,
     IntegrateFireModel,
+    IntegrateFireState,
 )
 from pycaputo.stepping import HistoryAccumulate, advance_state
 from pycaputo.typing import Array, Array1D  # ruff:ignore[typing-only-first-party-import]
@@ -328,20 +329,22 @@ class CaputoExponentialIntegrateFireL1Method(IntegrateFireMethod[EIFModel]):
 @advance_state.register(CaputoExponentialIntegrateFireL1Method)
 def _advance_state_caputo_eif_l1(
     m: CaputoExponentialIntegrateFireL1Method,
-    t: float,
-    y: Array,
+    state: IntegrateFireState,
     acc: HistoryAccumulate,
-    dt: float,
 ) -> IntegrateFireAdvanceResult:
     from pycaputo.controller import AdaptiveController
     from pycaputo.integrate_fire.base import advance_caputo_integrate_fire_l1
     from pycaputo.integrate_fire.spikes import estimate_spike_time_exp
 
+    t = state.t + state.dt
+    dt = state.dt
+    y = state.y
+
     c = m.control
     assert isinstance(c, AdaptiveController)
 
     tprev = t - dt
-    result, r = advance_caputo_integrate_fire_l1(m, t, y, acc, dt)
+    result, r = advance_caputo_integrate_fire_l1(m, state, acc)
 
     model = m.source
     p = model.param

@@ -14,6 +14,7 @@ from pycaputo.integrate_fire.base import (
     IntegrateFireAdvanceResult,
     IntegrateFireMethod,
     IntegrateFireModel,
+    IntegrateFireState,
 )
 from pycaputo.stepping import HistoryAccumulate, advance_state
 from pycaputo.typing import Array, Array1D  # ruff:ignore[typing-only-first-party-import]
@@ -629,17 +630,19 @@ def _ad_ex_spike_reset(
 @advance_state.register(CaputoAdExIntegrateFireL1Model)
 def _advance_state_caputo_ad_ex_l1(
     m: CaputoAdExIntegrateFireL1Model,
-    t: float,
-    y: Array,
+    state: IntegrateFireState,
     acc: HistoryAccumulate,
-    dt: float,
 ) -> IntegrateFireAdvanceResult:
     from pycaputo.controller import AdaptiveController
     from pycaputo.integrate_fire.base import advance_caputo_integrate_fire_l1
     from pycaputo.integrate_fire.spikes import estimate_spike_time_exp
 
+    t = state.t + state.dt
+    dt = state.dt
+    y = state.y
+
     tprev = t - dt
-    result, r = advance_caputo_integrate_fire_l1(m, t, y, acc, dt)
+    result, r = advance_caputo_integrate_fire_l1(m, state, acc)
 
     model = m.source
     p = model.param

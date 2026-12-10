@@ -6,7 +6,6 @@ from __future__ import annotations
 import logging
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, replace
-from functools import cached_property
 from typing import TYPE_CHECKING, Any, cast, override
 
 import numpy as np
@@ -14,6 +13,7 @@ from scipy.special import gamma
 
 from pycaputo import Solution
 from pycaputo.derivatives import CaputoDerivative
+from pycaputo.fode.caputo import L1Cache, _quadrature_l1_weights, _truncation_error
 from pycaputo.history import make_in_memory_history
 from pycaputo.stepping import (
     AdvanceResult,
@@ -91,7 +91,7 @@ class IntegrateFireAdvanceResult(AdvanceResult):
 
 
 @dataclass(frozen=True)
-class IntegrateFireState(IntegratorState):
+class IntegrateFireState(IntegratorState[L1Cache]):
     dtinit: float
     """Initial time step used to restart the evolution after a spike."""
     spiked: bool
@@ -170,14 +170,10 @@ class IntegrateFireMethod[F: IntegrateFireModel](
                     "an 'implicit_solve'"
                 )
 
-    @cached_property
+    @property
     @override
     def derivative_order(self) -> tuple[float, ...]:
         return tuple([d.alpha for d in self.ds])
-
-    @cached_property
-    def alpha(self) -> Array:
-        return np.array([d.alpha for d in self.ds])
 
     @property
     @override
@@ -214,12 +210,16 @@ def _make_integrator_state_integrate_fire[F: IntegrateFireModel](
 
     history = history.add(t, np.zeros_like(y0))
 
+    alpha = np.array([d.alpha for d in m.ds])
+    cache = L1Cache(alpha=alpha, g2m=gamma(2 - alpha))
+
     return IntegrateFireState(
         n=0,
         t=t,
         dt=dt,
         y=y0,
         history=history,
+        cache=cache,
         eest=0.0,
         q=0.0,
         trunc=np.zeros_like(y0),
@@ -233,21 +233,21 @@ def _make_integrator_state_integrate_fire[F: IntegrateFireModel](
 @accumulate_init.register(IntegrateFireMethod)
 def _accumulate_init_integrate_fire[F: IntegrateFireModel](
     m: IntegrateFireMethod[F],
-    history: History,
+    state: IntegrateFireState,
 ) -> HistoryAccumulate:
-    return HistoryAccumulate(np.zeros_like(m.y0[0]))
+    value = np.zeros(state.history.shape, dtype=state.history.dtype)
+    return HistoryAccumulate(value)  # ty: ignore[invalid-argument-type]
 
 
 @accumulate_history.register(IntegrateFireMethod)
 def _accumulate_history_integrate_fire[F: IntegrateFireModel](
     m: IntegrateFireMethod[F],
-    t: float,
+    state: IntegrateFireState,
     chunk: HistoryView,
     acc: HistoryAccumulate,
 ) -> HistoryAccumulate:
-    from pycaputo.fode.caputo import _quadrature_l1_weights
-
-    omega = _quadrature_l1_weights(m, t, chunk.ts)  # ty: ignore[invalid-argument-type]
+    t = state.t + state.dt
+    omega = _quadrature_l1_weights(state.cache, t, chunk.ts)
     value = acc.value + np.einsum("ij,ij->j", omega, chunk.storage[1:])
 
     return HistoryAccumulate(value)
@@ -273,15 +273,14 @@ def _perform_step_integrate_fire[F: IntegrateFireModel](
     nrejects = 0
 
     while True:
+        state = replace(state, dt=dt)
         tnext = t + dt
 
         # advance solution
-        acc = accumulate_init(m, h)
+        acc = accumulate_init(m, state)
         for chunk in h.intervals():
-            acc = accumulate_history(m, tnext, chunk, acc)
-        result = cast(
-            "IntegrateFireAdvanceResult", advance_state(m, tnext, yprev, acc, dt)
-        )
+            acc = accumulate_history(m, state, chunk, acc)
+        result = cast("IntegrateFireAdvanceResult", advance_state(m, state, acc))
 
         if result.spiked:
             # NOTE: a spike occurred, so we reset everything and restart with
@@ -346,19 +345,18 @@ def _perform_step_integrate_fire[F: IntegrateFireModel](
 
 def advance_caputo_integrate_fire_l1[F: IntegrateFireModel](
     m: IntegrateFireMethod[F],
-    t: float,
-    y: Array1D[np.floating[Any]],
+    state: IntegrateFireState,
     acc: HistoryAccumulate,
-    dt: float,
 ) -> tuple[IntegrateFireAdvanceResult, Array1D[np.floating[Any]]]:
-    from pycaputo.fode.caputo import _truncation_error
+    t = state.t + state.dt
+    dt = state.dt
+    y = state.y
 
-    alpha = m.alpha
-    c = dt**alpha * gamma(2 - alpha)
+    c = dt**state.cache.alpha * state.cache.g2m
 
     assert m.implicit_solve is not None
     ynext = m.implicit_solve(t, y, c, y - c * acc.value)
-    trunc = _truncation_error(m.control, m.alpha, t, ynext, t - dt, y)
+    trunc = _truncation_error(m.control, state.cache.alpha, t, ynext, state.t, y)
 
     result = IntegrateFireAdvanceResult(
         ynext,

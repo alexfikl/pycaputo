@@ -186,21 +186,21 @@ class FractionalDifferentialEquationMethod[
 
 
 @singledispatch
-def make_integrator_state[D: FractionalOperator, F: StateFunction](
+def make_integrator_state[D: FractionalOperator, F: StateFunction, C: IntegratorCache](
     m: FractionalDifferentialEquationMethod[D, F],
     history: History | None = None,
     *,
     dtinit: float | None = None,
-) -> IntegratorState:
+) -> IntegratorState[C]:
     """Create the initial :class:`IntegratorState` for the method *m*."""
     raise NotImplementedError(type(m).__name__)
 
 
 @singledispatch
-def perform_step[D: FractionalOperator, F: StateFunction](
+def perform_step[D: FractionalOperator, F: StateFunction, C: IntegratorCache](
     m: FractionalDifferentialEquationMethod[D, F],
-    state: IntegratorState,
-) -> IntegratorState:
+    state: IntegratorState[C],
+) -> IntegratorState[C]:
     """Perform a single accepted time step of the method *m*."""
     raise NotImplementedError(type(m).__name__)
 

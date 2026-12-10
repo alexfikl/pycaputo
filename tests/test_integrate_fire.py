@@ -395,7 +395,7 @@ def test_pif_model(alpha: float, resolutions: list[tuple[float, float]]) -> None
         k = solution.spikes[0]
         t = solution.t[:k]
         y = solution.y[0, :k]
-        y_ref = y0 + model.param.current * t**alpha / gamma(1 + stepper.alpha)
+        y_ref = y0 + model.param.current * t**alpha / gamma(1 + alpha)  # ty: ignore[no-matching-overload]
 
         dtmax = np.max(np.diff(t))
         err = la.norm(y - y_ref) / la.norm(y_ref)

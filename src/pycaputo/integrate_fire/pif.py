@@ -13,6 +13,7 @@ from pycaputo.integrate_fire.base import (
     IntegrateFireAdvanceResult,
     IntegrateFireMethod,
     IntegrateFireModel,
+    IntegrateFireState,
 )
 from pycaputo.stepping import HistoryAccumulate, advance_state
 from pycaputo.typing import Array, Array1D  # ruff:ignore[typing-only-first-party-import]
@@ -295,19 +296,21 @@ class CaputoPerfectIntegrateFireL1Method(IntegrateFireMethod[PIFModel]):
 @advance_state.register(CaputoPerfectIntegrateFireL1Method)
 def _advance_state_caputo_pif_l1(
     m: CaputoPerfectIntegrateFireL1Method,
-    t: float,
-    y: Array,
+    state: IntegrateFireState,
     acc: HistoryAccumulate,
-    dt: float,
 ) -> IntegrateFireAdvanceResult:
     from pycaputo.integrate_fire.base import (
         advance_caputo_integrate_fire_l1,
         advance_caputo_integrate_fire_spike_linear,
     )
 
+    t = state.t + state.dt
+    dt = state.dt
+    y = state.y
+
     model = m.source
 
-    result, _ = advance_caputo_integrate_fire_l1(m, t, y, acc, dt)
+    result, _ = advance_caputo_integrate_fire_l1(m, state, acc)
     if model.spiked(t, result.y) > 0.0:
         p = model.param
         result = advance_caputo_integrate_fire_spike_linear(
