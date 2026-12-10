@@ -793,6 +793,10 @@ class CaputoPredictorCorrectorAccumulate(HistoryAccumulate):
     yp: Array1D[np.floating[Any]]
     fprev: Array1D[np.floating[Any]]
 
+    @property
+    def yc(self) -> Array1D[np.floating[Any]]:
+        return self.value
+
 
 @accumulate_init.register(CaputoPredictorCorrectorMethod)
 def _accumulate_init_predictor_corrector[F: StateFunction](
@@ -819,7 +823,7 @@ def _accumulate_history_predictor_corrector[F: StateFunction](
     yp = acc.yp + np.einsum("ij,ij->j", omega, chunk.storage[:-1])
 
     omega = _quadrature_trapezoidal_weights(state.cache, t, chunk.ts)
-    yc = acc.value + np.einsum("ij,ij->j", omega, chunk.storage)
+    yc = acc.yc + np.einsum("ij,ij->j", omega, chunk.storage)
 
     return CaputoPredictorCorrectorAccumulate(yc, yp, np.copy(chunk.storage[-1]))
 
@@ -837,7 +841,7 @@ def _advance_state_predictor_corrector[F: StateFunction](
     y0 = _update_caputo_initial_condition(y0, m.y0, t - m.control.tstart)
 
     yp = y0 + acc.yp
-    yc_acc = y0 + acc.value
+    yc_acc = y0 + acc.yc
 
     # add terminal state
     omega = _quadrature_rectangular_last_weight(state.cache, state.dt)
