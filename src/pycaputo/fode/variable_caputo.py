@@ -4,9 +4,9 @@
 from __future__ import annotations
 
 import logging
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from functools import cached_property
-from typing import TYPE_CHECKING, override
+from typing import TYPE_CHECKING, Any, override
 
 import numpy as np
 
@@ -14,17 +14,18 @@ from pycaputo.controller import FixedController
 from pycaputo.derivatives import VariableExponentialCaputoDerivative
 from pycaputo.stepping import (
     AdvanceResult,
+    FractionalDifferentialEquationMethod,
     HistoryAccumulate,
     IntegratorState,
     accumulate_history,
     accumulate_init,
     advance_state,
     make_integrator_state,
+    perform_step,
 )
-from pycaputo.typing import Array, StateFunction
+from pycaputo.typing import Array, Array1D, StateFunction
 from pycaputo.utils import cached_on_first_arg
 
-from .product_integration import ProductIntegrationMethod
 from .special import Function
 
 if TYPE_CHECKING:
@@ -95,7 +96,7 @@ class Relaxation(Function):
 
 @dataclass(frozen=True)
 class VariableExponentialBackwardEuler[F: StateFunction](
-    ProductIntegrationMethod[VariableExponentialCaputoDerivative, F]
+    FractionalDifferentialEquationMethod[VariableExponentialCaputoDerivative, F]
 ):
     if __debug__:
 
@@ -120,6 +121,10 @@ class VariableExponentialBackwardEuler[F: StateFunction](
     @override
     def derivative_order(self) -> tuple[float, ...]:
         return tuple([max(d.alpha) for d in self.ds])
+
+    @cached_property
+    def alpha(self) -> Array1D[np.floating[Any]]:
+        return np.array([d.alpha for d in self.ds])
 
 
 @cached_on_first_arg
@@ -167,13 +172,29 @@ def _make_integrator_state_vo_caputo_backward_euler[F: StateFunction](
             f"{type(c).__name__!r}"
         )
 
-    from pycaputo.fode.product_integration import _make_integrator_state
+    from pycaputo.fode.base import make_integrator_state_default
 
-    state = _make_integrator_state(m, history, dtinit=c.dt)
-    return replace(
-        state,
-        history=state.history.add(state.t, m.source(state.t, state.y)),
-    )
+    y0 = m.y0[0]
+    t0 = m.control.tstart
+
+    if history is None:
+        from pycaputo.history import make_in_memory_history
+
+        n = m.control.nsteps or 512
+        history = make_in_memory_history(n, y0.shape, dtype=y0.dtype)
+    history = history.add(t0, m.source(t0, y0))
+
+    return make_integrator_state_default(m, history, dtinit=c.dt)
+
+
+@perform_step.register(VariableExponentialBackwardEuler)
+def _perform_step_caputo_pi[F: StateFunction](
+    m: VariableExponentialBackwardEuler[F],
+    state: IntegratorState,
+) -> IntegratorState:
+    from pycaputo.fode.base import perform_step_default
+
+    return perform_step_default(m, state)
 
 
 @dataclass(frozen=True)

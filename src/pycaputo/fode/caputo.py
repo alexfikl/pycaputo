@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import logging
 import math
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from functools import cached_property
 from math import ceil
 from typing import TYPE_CHECKING, Any, override
@@ -17,18 +17,16 @@ from pycaputo.derivatives import CaputoDerivative
 from pycaputo.history import History, HistoryView  # ruff: ignore[typing-only-first-party-import]
 from pycaputo.stepping import (
     AdvanceResult,
+    FractionalDifferentialEquationMethod,
     HistoryAccumulate,
     IntegratorState,
     accumulate_history,
     accumulate_init,
     advance_state,
     make_integrator_state,
+    perform_step,
 )
 from pycaputo.typing import Array, Array1D, Array2D, StateFunction
-
-from .product_integration import (
-    ProductIntegrationMethod,
-)
 
 if TYPE_CHECKING:
     from pycaputo.controller import Controller
@@ -161,7 +159,7 @@ def _quadrature_trapezoidal_extrapolate[F: StateFunction](
 
 
 def _quadrature_l1_weights[F: StateFunction](
-    m: CaputoProductIntegrationMethod[F], t: float, ts: Array1D[np.floating[Any]]
+    m: L1[F], t: float, ts: Array1D[np.floating[Any]]
 ) -> Array2D[np.floating[Any]]:
     alpha = m.alpha
     g2m = gamma(2 - alpha)
@@ -185,7 +183,7 @@ def _quadrature_l1_weights[F: StateFunction](
 
 @dataclass(frozen=True)
 class CaputoProductIntegrationMethod[F: StateFunction](
-    ProductIntegrationMethod[CaputoDerivative, F]
+    FractionalDifferentialEquationMethod[CaputoDerivative, F]
 ):
     if __debug__:
 
@@ -203,6 +201,38 @@ class CaputoProductIntegrationMethod[F: StateFunction](
     @cached_property
     def alpha(self) -> Array1D[np.floating[Any]]:
         return np.array([d.alpha for d in self.ds])
+
+
+@make_integrator_state.register(CaputoProductIntegrationMethod)
+def _make_integrator_state_caputo_pi[F: StateFunction](
+    m: CaputoProductIntegrationMethod[F],
+    history: History | None = None,
+    *,
+    dtinit: float | None = None,
+) -> IntegratorState:
+    from pycaputo.fode.base import make_integrator_state_default
+
+    y0 = m.y0[0]
+    t0 = m.control.tstart
+
+    if history is None:
+        from pycaputo.history import make_in_memory_history
+
+        n = m.control.nsteps or 512
+        history = make_in_memory_history(n, y0.shape, dtype=y0.dtype)
+    history = history.add(t0, m.source(t0, y0))
+
+    return make_integrator_state_default(m, history, dtinit=dtinit)
+
+
+@perform_step.register(CaputoProductIntegrationMethod)
+def _perform_step_caputo_pi[F: StateFunction](
+    m: CaputoProductIntegrationMethod[F],
+    state: IntegratorState,
+) -> IntegratorState:
+    from pycaputo.fode.base import perform_step_default
+
+    return perform_step_default(m, state)
 
 
 # }}}
@@ -922,7 +952,7 @@ def _advance_state_modified_pece[F: StateFunction](
 
 
 @dataclass(frozen=True)
-class L1[F: StateFunction](CaputoProductIntegrationMethod[F]):
+class L1[F: StateFunction](FractionalDifferentialEquationMethod[CaputoDerivative, F]):
     """The first-order implicit L1 discretization of the Caputo derivative.
 
     Note that, unlike the :class:`ForwardEuler` method, the L1 method discretizes
@@ -941,6 +971,15 @@ class L1[F: StateFunction](CaputoProductIntegrationMethod[F]):
                     "an 'implicit_solve'"
                 )
 
+    @cached_property
+    @override
+    def derivative_order(self) -> tuple[float, ...]:
+        return tuple([d.alpha for d in self.ds])
+
+    @cached_property
+    def alpha(self) -> Array1D[np.floating[Any]]:
+        return np.array([d.alpha for d in self.ds])
+
     @property
     @override
     def order(self) -> float:
@@ -953,19 +992,33 @@ class L1Accumulate(HistoryAccumulate):
 
 
 @make_integrator_state.register(L1)
-def _make_integrator_state_l1[F: StateFunction](
+def _make_integrator_state_caputo_l1[F: StateFunction](
     m: L1[F],
     history: History | None = None,
     *,
     dtinit: float | None = None,
 ) -> IntegratorState:
-    from pycaputo.fode.product_integration import _make_integrator_state
+    from pycaputo.fode.base import make_integrator_state_default
 
-    state = _make_integrator_state(m, history, dtinit=dtinit)
-    return replace(
-        state,
-        history=state.history.add(state.t, state.y),
-    )
+    y0 = m.y0[0]
+    if history is None:
+        from pycaputo.history import make_in_memory_history
+
+        n = m.control.nsteps or 512
+        history = make_in_memory_history(n, y0.shape, dtype=y0.dtype)
+    history = history.add(m.control.tstart, y0)
+
+    return make_integrator_state_default(m, history, dtinit=dtinit)
+
+
+@perform_step.register(L1)
+def _perform_step_caputo_l1[F: StateFunction](
+    m: L1[F],
+    state: IntegratorState,
+) -> IntegratorState:
+    from pycaputo.fode.base import perform_step_default
+
+    return perform_step_default(m, state)
 
 
 @accumulate_init.register(L1)

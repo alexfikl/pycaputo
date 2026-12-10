@@ -1,10 +1,10 @@
-# SPDX-FileCopyrightText: 2023 Alexandru Fikl <alexfikl@gmail.com>
+# SPDX-FileCopyrightText: 2026 Alexandru Fikl <alexfikl@gmail.com>
 # SPDX-License-Identifier: MIT
 
 from __future__ import annotations
 
 import logging
-from dataclasses import dataclass, replace
+from dataclasses import replace
 from typing import TYPE_CHECKING
 
 import numpy as np
@@ -13,8 +13,6 @@ from pycaputo.derivatives import FractionalOperator
 from pycaputo.stepping import (
     FractionalDifferentialEquationMethod,
     IntegratorState,
-    make_integrator_state,
-    perform_step,
 )
 from pycaputo.typing import StateFunction
 
@@ -24,29 +22,9 @@ if TYPE_CHECKING:
 log = logging.getLogger(__name__)
 
 
-@dataclass(frozen=True)
-class ProductIntegrationMethod[D: FractionalOperator, F: StateFunction](
-    FractionalDifferentialEquationMethod[D, F]
-):
-    """A generic class of methods based on Product Integration."""
-
-
-@make_integrator_state.register(ProductIntegrationMethod)
-def _make_integrator_state_pi[D: FractionalOperator, F: StateFunction](
+def make_integrator_state_default[D: FractionalOperator, F: StateFunction](
     m: FractionalDifferentialEquationMethod[D, F],
-    history: History | None = None,
-    *,
-    dtinit: float | None = None,
-) -> IntegratorState:
-    state = _make_integrator_state(m, history, dtinit=dtinit)
-    return replace(
-        state, history=state.history.add(state.t, m.source(state.t, state.y))
-    )
-
-
-def _make_integrator_state[D: FractionalOperator, F: StateFunction](
-    m: FractionalDifferentialEquationMethod[D, F],
-    history: History | None = None,
+    history: History,
     *,
     dtinit: float | None = None,
 ) -> IntegratorState:
@@ -66,12 +44,6 @@ def _make_integrator_state[D: FractionalOperator, F: StateFunction](
     else:
         dt = dtinit
 
-    if history is None:
-        from pycaputo.history import make_in_memory_history
-
-        n = m.control.nsteps or 512
-        history = make_in_memory_history(n, y0.shape, dtype=y0.dtype)
-
     return IntegratorState(
         n=0,
         t=t,
@@ -85,8 +57,7 @@ def _make_integrator_state[D: FractionalOperator, F: StateFunction](
     )
 
 
-@perform_step.register(ProductIntegrationMethod)
-def _perform_step_pi[D: FractionalOperator, F: StateFunction](
+def perform_step_default[D: FractionalOperator, F: StateFunction](
     m: FractionalDifferentialEquationMethod[D, F],
     state: IntegratorState,
 ) -> IntegratorState:

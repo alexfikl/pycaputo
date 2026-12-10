@@ -82,10 +82,11 @@ def _make_integrator_state_caputo_fabrizio_atangana_seda[F: StateFunction](
             f"{type(c).__name__!r}"
         )
 
+    t0 = c.tstart
+    y0 = m.y0[0]
     if history is None:
         from pycaputo.history import make_limited_memory_history
 
-        y0 = m.y0[0]
         history = make_limited_memory_history(3, y0.shape, dtype=y0.dtype)
 
     if not isinstance(history, LimitedMemoryHistory):
@@ -100,13 +101,10 @@ def _make_integrator_state_caputo_fabrizio_atangana_seda[F: StateFunction](
             f"{history.storage.shape[0]}"
         )
 
-    from pycaputo.fode.product_integration import _make_integrator_state
+    from pycaputo.fode.base import make_integrator_state_default
 
-    state = _make_integrator_state(m, history, dtinit=c.dt)
-    return replace(
-        state,
-        history=state.history.add(state.t, m.source(state.t, state.y)),
-    )
+    history = history.add(t0, m.source(t0, y0))
+    return make_integrator_state_default(m, history, dtinit=c.dt)
 
 
 @perform_step.register(AtanganaSeda)
