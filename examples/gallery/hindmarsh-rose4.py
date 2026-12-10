@@ -48,6 +48,7 @@ stepper = caputo.PECE(
     control=control,
     source=func.source,
     y0=(y0,),
+    implicit_solve=None,
     corrector_iterations=1,
 )
 

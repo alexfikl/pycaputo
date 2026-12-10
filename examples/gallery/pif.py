@@ -55,6 +55,7 @@ stepper = pif.CaputoPerfectIntegrateFireL1Method(
     control=control,
     y0=(y0,),
     source=model,
+    implicit_solve=pif.PerfectIntegrateFireSolver(model),
 )
 
 solution = fracevolve(stepper, dtinit=dt)

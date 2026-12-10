@@ -57,6 +57,7 @@ stepper = lif.CaputoLeakyIntegrateFireL1Method(
     control=control,
     y0=(y0,),
     source=model,
+    implicit_solve=lif.LeakyIntegrateFireSolver(model),
 )
 
 solution = fracevolve(stepper, dtinit=dt)

@@ -28,12 +28,13 @@ print(control)
 
 # setup stepper
 from pycaputo.fode import caputo
+from pycaputo.implicit import ScipySolver
 
 stepper = caputo.L1(
     ds=tuple(D(alpha_i) for alpha_i in alpha),
     control=control,
     source=func.source,
-    source_jac=func.source_jac,
+    implicit_solve=ScipySolver(func.source, func.source_jac),
     y0=(y0,),
 )
 

@@ -39,6 +39,7 @@ stepper = ad_ex.CaputoAdExIntegrateFireL1Model(
     control=control,
     y0=(y0,),
     source=model,
+    implicit_solve=ad_ex.AdExIntegrateFireSolver(model),
 )
 
 ref = model.param.ref

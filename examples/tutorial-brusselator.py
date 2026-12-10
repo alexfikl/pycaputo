@@ -55,6 +55,7 @@ stepper = caputo.PECE(
     control=make_fixed_controller(1.0e-2, tstart=0.0, tfinal=50.0),
     source=partial(brusselator, a=a, mu=mu),
     y0=(y0,),
+    implicit_solve=None,
     corrector_iterations=1,
 )
 # [tutorial-method-end]

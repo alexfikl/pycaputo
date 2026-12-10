@@ -98,6 +98,7 @@ def test_atangana_seda(method: str, order: float, alpha: float) -> None:
             control=control,
             source=partial(func_source, alpha=alpha, t0=tstart),
             y0=(func(tstart),),
+            implicit_solve=None,
         )
     elif method == "ExtrapolatedAtanganaSeda2":
         m = caputo_fabrizio.ExtrapolatedAtanganaSeda2(
@@ -105,6 +106,7 @@ def test_atangana_seda(method: str, order: float, alpha: float) -> None:
             control=control,
             source=partial(func_source, alpha=alpha, t0=tstart),
             y0=(func(tstart),),
+            implicit_solve=None,
             startup_corrector_iterations=1,
         )
     elif method == "AtanganaSeda3":
@@ -113,6 +115,7 @@ def test_atangana_seda(method: str, order: float, alpha: float) -> None:
             control=control,
             source=partial(func_source, alpha=alpha, t0=tstart),
             y0=(func(tstart),),
+            implicit_solve=None,
         )
     else:
         raise ValueError(f"Unsupported method: '{method}'")

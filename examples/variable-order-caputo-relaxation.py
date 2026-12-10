@@ -16,6 +16,7 @@ import numpy as np
 
 from pycaputo.derivatives import VariableExponentialCaputoDerivative as D
 from pycaputo.fode import variable_caputo as caputo
+from pycaputo.implicit import ScipySolver
 from pycaputo.utils import set_up_logging
 
 set_up_logging()
@@ -33,7 +34,7 @@ stepper = caputo.VariableExponentialBackwardEuler(
     ds=(func.d,),
     control=control,
     source=func.source,
-    source_jac=func.source_jac,
+    implicit_solve=ScipySolver(func.source, func.source_jac),
     y0=(func(tstart),),
 )
 

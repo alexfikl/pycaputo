@@ -285,6 +285,7 @@ def _check_fixed_controller_evolution(
         control=c,
         source=lambda t, y: np.zeros_like(y),
         y0=(yprev,),
+        implicit_solve=None,
     )
 
     from pycaputo.history import make_in_memory_history
@@ -378,6 +379,7 @@ def test_graded_controller() -> None:
         control=c,
         source=lambda t, y: np.zeros_like(y0),
         y0=(y0,),
+        implicit_solve=None,
     )
 
     q = 1.0

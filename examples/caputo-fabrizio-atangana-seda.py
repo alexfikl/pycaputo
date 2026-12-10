@@ -84,6 +84,7 @@ stepper = caputo_fabrizio.AtanganaSeda3(
     control=make_fixed_controller(1.0e-2, tstart=0.0, tfinal=max(tfinal)),
     source=source,
     y0=(y0,),
+    implicit_solve=None,
 )
 
 from pycaputo import fracevolve

@@ -378,6 +378,7 @@ def test_pif_model(alpha: float, resolutions: list[tuple[float, float]]) -> None
             control=c,
             y0=(y0,),
             source=model,
+            implicit_solve=pif.PerfectIntegrateFireSolver(model),
         )
 
         solution = fracevolve(stepper, dtinit=dtinit)

@@ -92,10 +92,6 @@ def fode_factory[D: FractionalOperator](
     y0 = np.concatenate([garrappa2009_solution(0.0) for _ in range(nterms)])
     tspan = (0.0, 1.0)
 
-    from dataclasses import fields
-
-    has_source_jac = "source_jac" in {f.name for f in fields(cls)}
-
     def source(t: float, y: Array, *, alpha: tuple[float, ...]) -> Array:
         r = np.stack([
             garrappa2009_source(t, y[i], alpha=alpha[i]) for i in range(nterms)
@@ -106,7 +102,7 @@ def fode_factory[D: FractionalOperator](
         r = np.stack([
             garrappa2009_source_jac(t, y[i], alpha=alpha[i]) for i in range(nterms)
         ])
-        return r if r.size == 1 else r.squeeze()
+        return r if r.size == 1 else np.diag(r)
 
     def wrapper(
         alpha: float | tuple[float, ...], n: int
@@ -117,14 +113,12 @@ def fode_factory[D: FractionalOperator](
         assert len(alpha) == nterms
         dt = (tspan[1] - tspan[0]) / n
 
-        if has_source_jac:
-            kwargs["source_jac"] = partial(source_jac, alpha=alpha)
-
         from pycaputo.controller import (
             Controller,
             make_fixed_controller,
             make_graded_controller,
         )
+        from pycaputo.implicit import ScipySolver
 
         control: Controller
         if graded:
@@ -134,11 +128,13 @@ def fode_factory[D: FractionalOperator](
         else:
             control = make_fixed_controller(dt, tstart=tspan[0], tfinal=tspan[1])
 
+        src = partial(source, alpha=alpha)
         return cls(
             ds=tuple(CaputoDerivative(alpha_i) for alpha_i in alpha),  # ty: ignore[invalid-argument-type]
             control=control,
-            source=partial(source, alpha=alpha),  # ty: ignore[invalid-argument-type]
+            source=src,  # ty: ignore[invalid-argument-type]
             y0=(y0,),
+            implicit_solve=ScipySolver(src, partial(source_jac, alpha=alpha)),  # ty: ignore[invalid-argument-type]
             **kwargs,
         )
 
@@ -406,6 +402,7 @@ def test_variable_order_caputo(
     from pycaputo.controller import make_fixed_controller
     from pycaputo.derivatives import VariableExponentialCaputoDerivative as D
     from pycaputo.fode import variable_caputo as vo
+    from pycaputo.implicit import ScipySolver
 
     func = vo.Relaxation(D(alpha=alpha, c=c), y0=1.0, omega=omega)
     tstart, tfinal = 0.0, 4.0
@@ -415,7 +412,7 @@ def test_variable_order_caputo(
         m = vo.VariableExponentialBackwardEuler(
             ds=(func.d,),
             source=func.source,
-            source_jac=func.source_jac,
+            implicit_solve=ScipySolver(func.source, func.source_jac),
             control=control,
             y0=(func(control.tstart),),
         )
@@ -474,6 +471,7 @@ def test_variable_order_caputo_chunked_history(chunk_size: int) -> None:
     from pycaputo.derivatives import VariableExponentialCaputoDerivative as D
     from pycaputo.fode import variable_caputo as vo
     from pycaputo.history import make_chunked_history
+    from pycaputo.implicit import ScipySolver
 
     func = vo.Relaxation(D(alpha=(0.9, 0.5), c=1.0), y0=1.0, omega=1.0)
     tstart, tfinal = 0.0, 1.0
@@ -482,7 +480,7 @@ def test_variable_order_caputo_chunked_history(chunk_size: int) -> None:
     m = vo.VariableExponentialBackwardEuler(
         ds=(func.d,),
         source=func.source,
-        source_jac=func.source_jac,
+        implicit_solve=ScipySolver(func.source, func.source_jac),
         control=control,
         y0=(func(tstart),),
     )

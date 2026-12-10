@@ -79,6 +79,7 @@ m = caputo.PECE(
     control=c,
     source=van_der_pol,
     y0=(y0,),
+    implicit_solve=None,
     corrector_iterations=2,
 )
 # [tutorial-method-end]
