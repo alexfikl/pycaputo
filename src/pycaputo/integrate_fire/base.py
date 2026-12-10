@@ -210,7 +210,7 @@ def _make_integrator_state_integrate_fire[F: IntegrateFireModel](
 
     history = history.add(t, np.zeros_like(y0))
 
-    alpha = np.array([d.alpha for d in m.ds])
+    alpha = np.array([d.alpha for d in m.ds], dtype=y0.dtype)
     cache = L1Cache(alpha=alpha, g2m=gamma(2 - alpha))
 
     return IntegrateFireState(

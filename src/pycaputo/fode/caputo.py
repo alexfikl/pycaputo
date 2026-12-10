@@ -1029,7 +1029,7 @@ def _make_integrator_state_caputo_l1[F: StateFunction](
         history = make_in_memory_history(n, y0.shape, dtype=y0.dtype)
     history = history.add(m.control.tstart, y0)
 
-    alpha = np.array([d.alpha for d in m.ds])
+    alpha = np.array([d.alpha for d in m.ds], dtype=y0.dtype)
     cache = L1Cache(alpha=alpha, g2m=gamma(2 - alpha))
 
     return make_integrator_state_default(m, history, cache, dtinit=dtinit)

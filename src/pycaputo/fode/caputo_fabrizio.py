@@ -15,6 +15,7 @@ from pycaputo.history import LimitedMemoryHistory
 from pycaputo.stepping import (
     AdvanceResult,
     FractionalDifferentialEquationMethod,
+    HistoryAccumulate,
     IntegratorCache,
     IntegratorState,
     advance_state,
@@ -70,6 +71,20 @@ class AtanganaSedaCache(IntegratorCache):
     r"""Coefficients :math:`(1 - \alpha) / M(\alpha)`."""
     m2: Array1D[np.floating[Any]]
     r"""Coefficients :math:`\alpha / M(\alpha)`."""
+
+
+@dataclass(frozen=True)
+class AtanganaSedaAccumulate(HistoryAccumulate):
+    """Accumulated data for the Atangana--Seda methods.
+
+    These methods only use the last (up to) three source evaluations, so
+    there is no chunk accumulation: ``fs`` is that window sliced from the
+    history in ``perform_step``, and the inherited ``value`` mirrors its
+    last entry.
+    """
+
+    fs: Array2D[np.floating[Any]]
+    """Last (up to) three source evaluations, oldest first."""
 
 
 @make_integrator_state.register(AtanganaSeda)
@@ -130,7 +145,8 @@ def _perform_step_atangana_seda[F: StateFunction](
     # NOTE: the limited memory history always contains the last three source
     # term evaluations, so there is nothing to actually accumulate here
     fs = history.storage[max(history.size - 3, 0) : history.size]
-    result = advance_state(m, state, fs)
+    acc = AtanganaSedaAccumulate(value=fs[-1], fs=fs)
+    result = advance_state(m, state, acc)
 
     return replace(
         state,
@@ -171,13 +187,14 @@ class AtanganaSeda2[F: StateFunction](AtanganaSeda[F]):
 def _advance_state_caputo_fabrizio_atangana_seda2[F: StateFunction](
     m: AtanganaSeda2[F],
     state: IntegratorState[AtanganaSedaCache],
-    fs: Array2D[np.floating[Any]],
+    acc: AtanganaSedaAccumulate,
 ) -> AdvanceResult:
     t = state.tnext
     dt = state.dt
     y = state.y
     M1 = state.cache.m1
     M2 = state.cache.m2
+    fs = acc.fs
 
     f = fs[-1]
     if fs.shape[0] == 1:
@@ -232,13 +249,14 @@ class ExtrapolatedAtanganaSeda2[F: StateFunction](AtanganaSeda2[F]):
 def _advance_state_caputo_fabrizio_atangana_seda2_extrapolated[F: StateFunction](
     m: ExtrapolatedAtanganaSeda2[F],
     state: IntegratorState[AtanganaSedaCache],
-    fs: Array2D[np.floating[Any]],
+    acc: AtanganaSedaAccumulate,
 ) -> AdvanceResult:
     t = state.tnext
     dt = state.dt
     y = state.y
     M1 = state.cache.m1
     M2 = state.cache.m2
+    fs = acc.fs
 
     # NOTE: keep in sync with AtanganaSeda2 -- the n > 1 parts are the same
 
@@ -296,13 +314,14 @@ class AtanganaSeda3[F: StateFunction](AtanganaSeda[F]):
 def _advance_state_caputo_fabrizio_atangana_seda3[F: StateFunction](
     m: AtanganaSeda3[F],
     state: IntegratorState[AtanganaSedaCache],
-    fs: Array2D[np.floating[Any]],
+    acc: AtanganaSedaAccumulate,
 ) -> AdvanceResult:
     t = state.tnext
     dt = state.dt
     y = state.y
     M1 = state.cache.m1
     M2 = state.cache.m2
+    fs = acc.fs
 
     # NOTE: code in Atangana2021, Appendix A the first two equations are
     #       y1 = y0 + dt * f0
