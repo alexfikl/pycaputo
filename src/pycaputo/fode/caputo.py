@@ -933,7 +933,7 @@ def _advance_state_modified_pece[F: StateFunction](
         yc = yc_acc + omega * fp
 
     ynext = yc
-    fnext = fp if isinstance(m, PEC) else m.source(t, ynext)
+    fnext = m.source(t, ynext)
 
     trunc = _truncation_error(m.control, m.alpha, t, ynext, t - dt, y)
     return AdvanceResult(ynext, trunc, fnext)

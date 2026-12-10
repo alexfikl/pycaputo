@@ -119,6 +119,8 @@ class FractionalDifferentialEquationMethod[
                     f"operators for initial conditions of size {self.y0[0].size}"
                 )
 
+            # FIXME: self.source could be very expensive. This is not a check to
+            # put in a constructor. Just let the perform_step or whomever check it
             y = self.source(0.0, self.y0[0])
             if y.shape != self.y0[0].shape:
                 raise ValueError(
