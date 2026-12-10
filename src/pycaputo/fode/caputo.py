@@ -294,7 +294,7 @@ def _accumulate_history_forward_euler[F: StateFunction](
     chunk: HistoryView,
     acc: ForwardEulerAccumulate,
 ) -> ForwardEulerAccumulate:
-    t = state.t + state.dt
+    t = state.tnext
     omega = _quadrature_rectangular_weights(state.cache, t, chunk.ts)
     value = acc.value + np.einsum("ij,ij->j", omega, chunk.storage[:-1])
 
@@ -307,7 +307,7 @@ def _advance_state_forward_euler[F: StateFunction](
     state: IntegratorState[CaputoProductIntegrationCache],
     acc: ForwardEulerAccumulate,
 ) -> AdvanceResult:
-    t = state.t + state.dt
+    t = state.tnext
     alpha = state.cache.alpha
 
     # add initial condition
@@ -365,7 +365,7 @@ def _accumulate_history_backward_euler[F: StateFunction](
     chunk: HistoryView,
     acc: HistoryAccumulate,
 ) -> HistoryAccumulate:
-    t = state.t + state.dt
+    t = state.tnext
     omega = _quadrature_rectangular_weights(state.cache, t, chunk.ts)
     value = acc.value + np.einsum("ij,ij->j", omega, chunk.storage[1:])
 
@@ -378,7 +378,7 @@ def _advance_state_backward_euler[F: StateFunction](
     state: IntegratorState[CaputoProductIntegrationCache],
     acc: HistoryAccumulate,
 ) -> AdvanceResult:
-    t = state.t + state.dt
+    t = state.tnext
 
     # add initial condition
     ynext = _update_caputo_initial_condition(acc.value, m.y0, t - m.control.tstart)
@@ -474,7 +474,7 @@ def _accumulate_history_weighted_euler[F: StateFunction](
     acc: WeightedEulerAccumulate,
 ) -> WeightedEulerAccumulate:
     theta = m.theta
-    t = state.t + state.dt
+    t = state.tnext
     omega = _quadrature_rectangular_weights(state.cache, t, chunk.ts)
     fs = chunk.storage
 
@@ -497,7 +497,7 @@ def _advance_state_weighted_euler[F: StateFunction](
     state: IntegratorState[CaputoProductIntegrationCache],
     acc: WeightedEulerAccumulate,
 ) -> AdvanceResult:
-    t = state.t + state.dt
+    t = state.tnext
 
     # add initial condition
     ynext = _update_caputo_initial_condition(acc.value, m.y0, t - m.control.tstart)
@@ -569,7 +569,7 @@ def _accumulate_history_trapezoidal[F: StateFunction](
     chunk: HistoryView,
     acc: TrapezoidalAccumulate,
 ) -> TrapezoidalAccumulate:
-    t = state.t + state.dt
+    t = state.tnext
     omega = _quadrature_trapezoidal_weights(state.cache, t, chunk.ts)
     value = acc.value + np.einsum("ij,ij->j", omega, chunk.storage)
 
@@ -582,7 +582,7 @@ def _advance_state_trapezoidal[F: StateFunction](
     state: IntegratorState[CaputoProductIntegrationCache],
     acc: TrapezoidalAccumulate,
 ) -> AdvanceResult:
-    t = state.t + state.dt
+    t = state.tnext
 
     # add initial condition
     ynext = _update_caputo_initial_condition(acc.value, m.y0, t - m.control.tstart)
@@ -645,7 +645,7 @@ def _accumulate_history_explicit_trapezoidal[F: StateFunction](
     chunk: HistoryView,
     acc: ExplicitTrapezoidalAccumulate,
 ) -> ExplicitTrapezoidalAccumulate:
-    t = state.t + state.dt
+    t = state.tnext
     omega = _quadrature_trapezoidal_weights(state.cache, t, chunk.ts)
     value = acc.value + np.einsum("ij,ij->j", omega, chunk.storage)
 
@@ -660,7 +660,7 @@ def _advance_state_explicit_trapezoidal[F: StateFunction](
     state: IntegratorState[CaputoProductIntegrationCache],
     acc: ExplicitTrapezoidalAccumulate,
 ) -> AdvanceResult:
-    t = state.t + state.dt
+    t = state.tnext
 
     # add initial condition
     ynext = _update_caputo_initial_condition(acc.value, m.y0, t - m.control.tstart)
@@ -818,7 +818,7 @@ def _accumulate_history_predictor_corrector[F: StateFunction](
     chunk: HistoryView,
     acc: CaputoPredictorCorrectorAccumulate,
 ) -> CaputoPredictorCorrectorAccumulate:
-    t = state.t + state.dt
+    t = state.tnext
     omega = _quadrature_rectangular_weights(state.cache, t, chunk.ts)
     yp = acc.yp + np.einsum("ij,ij->j", omega, chunk.storage[:-1])
 
@@ -834,7 +834,7 @@ def _advance_state_predictor_corrector[F: StateFunction](
     state: IntegratorState[CaputoProductIntegrationCache],
     acc: CaputoPredictorCorrectorAccumulate,
 ) -> AdvanceResult:
-    t = state.t + state.dt
+    t = state.tnext
 
     # add initial condition
     y0 = np.zeros_like(state.y)
@@ -910,7 +910,7 @@ def _accumulate_history_modified_pece[F: StateFunction](
     chunk: HistoryView,
     acc: ModifiedPECEAccumulate,
 ) -> ModifiedPECEAccumulate:
-    t = state.t + state.dt
+    t = state.tnext
     omega = _quadrature_trapezoidal_weights(state.cache, t, chunk.ts)
     value = acc.value + np.einsum("ij,ij->j", omega, chunk.storage)
 
@@ -925,7 +925,7 @@ def _advance_state_modified_pece[F: StateFunction](
     state: IntegratorState[CaputoProductIntegrationCache],
     acc: ModifiedPECEAccumulate,
 ) -> AdvanceResult:
-    t = state.t + state.dt
+    t = state.tnext
 
     # add initial condition
     y0 = np.zeros_like(state.y)
@@ -1061,7 +1061,7 @@ def _accumulate_history_caputo_l1[F: StateFunction](
     chunk: HistoryView,
     acc: HistoryAccumulate,
 ) -> HistoryAccumulate:
-    t = state.t + state.dt
+    t = state.tnext
     omega = _quadrature_l1_weights(state.cache, t, chunk.ts)
     value = acc.value + np.einsum("ij,ij->j", omega, np.diff(chunk.storage, axis=0))
 
@@ -1074,7 +1074,7 @@ def _advance_state_caputo_l1[F: StateFunction](
     state: IntegratorState[L1Cache],
     acc: HistoryAccumulate,
 ) -> AdvanceResult:
-    t = state.t + state.dt
+    t = state.tnext
     ynext = acc.value
 
     # add terminal state

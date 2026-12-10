@@ -246,7 +246,7 @@ def _accumulate_history_integrate_fire[F: IntegrateFireModel](
     chunk: HistoryView,
     acc: HistoryAccumulate,
 ) -> HistoryAccumulate:
-    t = state.t + state.dt
+    t = state.tnext
     omega = _quadrature_l1_weights(state.cache, t, chunk.ts)
     value = acc.value + np.einsum("ij,ij->j", omega, chunk.storage[1:])
 
@@ -348,7 +348,7 @@ def advance_caputo_integrate_fire_l1[F: IntegrateFireModel](
     state: IntegrateFireState,
     acc: HistoryAccumulate,
 ) -> tuple[IntegrateFireAdvanceResult, Array1D[np.floating[Any]]]:
-    t = state.t + state.dt
+    t = state.tnext
     dt = state.dt
     y = state.y
 

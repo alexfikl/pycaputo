@@ -304,7 +304,7 @@ def _advance_state_caputo_pif_l1(
         advance_caputo_integrate_fire_spike_linear,
     )
 
-    t = state.t + state.dt
+    t = state.tnext
     dt = state.dt
     y = state.y
 

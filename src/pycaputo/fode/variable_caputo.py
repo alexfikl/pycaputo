@@ -243,7 +243,7 @@ def _advance_state_vo_caputo_backward_euler[F: StateFunction](
     state: IntegratorState[VariableExponentialBackwardEulerCache],
     acc: HistoryAccumulate,
 ) -> AdvanceResult:
-    t = state.t + state.dt
+    t = state.tnext
 
     # initialize solution
     # FIXME: VariableExponentialCaputoDerivative only supports 0 < alpha < 1

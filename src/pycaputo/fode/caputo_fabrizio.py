@@ -125,7 +125,7 @@ def _perform_step_atangana_seda[F: StateFunction](
     history = state.history
     assert isinstance(history, LimitedMemoryHistory)
 
-    tnext = state.t + state.dt
+    tnext = state.tnext
 
     # NOTE: the limited memory history always contains the last three source
     # term evaluations, so there is nothing to actually accumulate here
@@ -173,7 +173,7 @@ def _advance_state_caputo_fabrizio_atangana_seda2[F: StateFunction](
     state: IntegratorState[AtanganaSedaCache],
     fs: Array2D[np.floating[Any]],
 ) -> AdvanceResult:
-    t = state.t + state.dt
+    t = state.tnext
     dt = state.dt
     y = state.y
     M1 = state.cache.m1
@@ -234,7 +234,7 @@ def _advance_state_caputo_fabrizio_atangana_seda2_extrapolated[F: StateFunction]
     state: IntegratorState[AtanganaSedaCache],
     fs: Array2D[np.floating[Any]],
 ) -> AdvanceResult:
-    t = state.t + state.dt
+    t = state.tnext
     dt = state.dt
     y = state.y
     M1 = state.cache.m1
@@ -298,7 +298,7 @@ def _advance_state_caputo_fabrizio_atangana_seda3[F: StateFunction](
     state: IntegratorState[AtanganaSedaCache],
     fs: Array2D[np.floating[Any]],
 ) -> AdvanceResult:
-    t = state.t + state.dt
+    t = state.tnext
     dt = state.dt
     y = state.y
     M1 = state.cache.m1

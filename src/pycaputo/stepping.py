@@ -52,6 +52,11 @@ class IntegratorState[IntegratorCacheT: IntegratorCache]:
     nrejects: int
     """Number of rejected time steps (useful when using adaptive step size)."""
 
+    @property
+    def tnext(self) -> float:
+        """Time at the end of the current (trial) step, i.e. ``t + dt``."""
+        return self.t + self.dt
+
 
 @dataclass(frozen=True)
 class HistoryAccumulate:

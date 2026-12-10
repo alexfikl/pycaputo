@@ -637,7 +637,7 @@ def _advance_state_caputo_ad_ex_l1(
     from pycaputo.integrate_fire.base import advance_caputo_integrate_fire_l1
     from pycaputo.integrate_fire.spikes import estimate_spike_time_exp
 
-    t = state.t + state.dt
+    t = state.tnext
     dt = state.dt
     y = state.y
 
