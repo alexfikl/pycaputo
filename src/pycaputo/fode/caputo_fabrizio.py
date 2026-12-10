@@ -5,7 +5,6 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass, replace
-from functools import cached_property
 from typing import TYPE_CHECKING, Any, override
 
 import numpy as np
@@ -16,12 +15,13 @@ from pycaputo.history import LimitedMemoryHistory
 from pycaputo.stepping import (
     AdvanceResult,
     FractionalDifferentialEquationMethod,
+    IntegratorCache,
     IntegratorState,
     advance_state,
     make_integrator_state,
     perform_step,
 )
-from pycaputo.typing import Array, Array1D, Array2D, StateFunction
+from pycaputo.typing import Array1D, Array2D, StateFunction
 
 if TYPE_CHECKING:
     from pycaputo.history import History
@@ -58,14 +58,18 @@ class AtanganaSeda[F: StateFunction](
             if not isinstance(self.control, FixedController):
                 raise TypeError(f"Only 'FixedController' is supported: {self.control}")
 
-    @cached_property
-    def alpha(self) -> Array:
-        return np.array([d.alpha for d in self.ds])
-
-    @cached_property
+    @property
     @override
     def derivative_order(self) -> tuple[float, ...]:
         return tuple([d.alpha for d in self.ds])
+
+
+@dataclass(frozen=True)
+class AtanganaSedaCache(IntegratorCache):
+    m1: Array1D[np.floating[Any]]
+    r"""Coefficients :math:`(1 - \alpha) / M(\alpha)`."""
+    m2: Array1D[np.floating[Any]]
+    r"""Coefficients :math:`\alpha / M(\alpha)`."""
 
 
 @make_integrator_state.register(AtanganaSeda)
@@ -74,7 +78,7 @@ def _make_integrator_state_caputo_fabrizio_atangana_seda[F: StateFunction](
     history: History | None = None,
     *,
     dtinit: float | None = None,
-) -> IntegratorState:
+) -> IntegratorState[AtanganaSedaCache]:
     c = m.control
     if not isinstance(c, FixedController):
         raise TypeError(
@@ -104,26 +108,29 @@ def _make_integrator_state_caputo_fabrizio_atangana_seda[F: StateFunction](
     from pycaputo.fode.base import make_integrator_state_default
 
     history = history.add(t0, m.source(t0, y0))
-    return make_integrator_state_default(m, history, dtinit=c.dt)
+
+    alpha = np.array([d.alpha for d in m.ds], dtype=y0.dtype)
+    norm = np.array([d.normalization() for d in m.ds], dtype=y0.dtype)
+    cache = AtanganaSedaCache(m1=(1.0 - alpha) / norm, m2=alpha / norm)
+
+    return make_integrator_state_default(m, history, cache, dtinit=c.dt)
 
 
 @perform_step.register(AtanganaSeda)
 def _perform_step_atangana_seda[F: StateFunction](
     m: AtanganaSeda[F],
-    state: IntegratorState,
-) -> IntegratorState:
+    state: IntegratorState[AtanganaSedaCache],
+) -> IntegratorState[AtanganaSedaCache]:
     # initialize
     history = state.history
     assert isinstance(history, LimitedMemoryHistory)
 
-    dt = state.dt
     tnext = state.t + state.dt
-    yprev = state.y
 
     # NOTE: the limited memory history always contains the last three source
     # term evaluations, so there is nothing to actually accumulate here
     fs = history.storage[max(history.size - 3, 0) : history.size]
-    result = advance_state(m, tnext, yprev, fs, dt)
+    result = advance_state(m, state, fs)
 
     return replace(
         state,
@@ -163,15 +170,14 @@ class AtanganaSeda2[F: StateFunction](AtanganaSeda[F]):
 @advance_state.register(AtanganaSeda2)
 def _advance_state_caputo_fabrizio_atangana_seda2[F: StateFunction](
     m: AtanganaSeda2[F],
-    t: float,
-    y: Array1D[np.floating[Any]],
+    state: IntegratorState[AtanganaSedaCache],
     fs: Array2D[np.floating[Any]],
-    dt: float,
 ) -> AdvanceResult:
-    alpha = m.alpha
-    M = np.array([d.normalization() for d in m.ds])
-    M1 = (1.0 - alpha) / M
-    M2 = alpha / M
+    t = state.t + state.dt
+    dt = state.dt
+    y = state.y
+    M1 = state.cache.m1
+    M2 = state.cache.m2
 
     f = fs[-1]
     if fs.shape[0] == 1:
@@ -225,15 +231,14 @@ class ExtrapolatedAtanganaSeda2[F: StateFunction](AtanganaSeda2[F]):
 @advance_state.register(ExtrapolatedAtanganaSeda2)
 def _advance_state_caputo_fabrizio_atangana_seda2_extrapolated[F: StateFunction](
     m: ExtrapolatedAtanganaSeda2[F],
-    t: float,
-    y: Array1D[np.floating[Any]],
+    state: IntegratorState[AtanganaSedaCache],
     fs: Array2D[np.floating[Any]],
-    dt: float,
 ) -> AdvanceResult:
-    alpha = m.alpha
-    M = np.array([d.normalization() for d in m.ds])
-    M1 = (1.0 - alpha) / M
-    M2 = alpha / M
+    t = state.t + state.dt
+    dt = state.dt
+    y = state.y
+    M1 = state.cache.m1
+    M2 = state.cache.m2
 
     # NOTE: keep in sync with AtanganaSeda2 -- the n > 1 parts are the same
 
@@ -290,15 +295,14 @@ class AtanganaSeda3[F: StateFunction](AtanganaSeda[F]):
 @advance_state.register(AtanganaSeda3)
 def _advance_state_caputo_fabrizio_atangana_seda3[F: StateFunction](
     m: AtanganaSeda3[F],
-    t: float,
-    y: Array1D[np.floating[Any]],
+    state: IntegratorState[AtanganaSedaCache],
     fs: Array2D[np.floating[Any]],
-    dt: float,
 ) -> AdvanceResult:
-    alpha = m.alpha
-    M = np.array([d.normalization() for d in m.ds])
-    M1 = (1.0 - alpha) / M
-    M2 = alpha / M
+    t = state.t + state.dt
+    dt = state.dt
+    y = state.y
+    M1 = state.cache.m1
+    M2 = state.cache.m2
 
     # NOTE: code in Atangana2021, Appendix A the first two equations are
     #       y1 = y0 + dt * f0
