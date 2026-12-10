@@ -23,7 +23,13 @@ if TYPE_CHECKING:
 
 @dataclass(frozen=True)
 class IntegratorCache:
-    pass
+    """Per-run cache of method-specific constants.
+
+    Subclasses hold values that are pure functions of the fractional operators,
+    computed once in :func:`make_integrator_state` and reused at every step.
+    For example, this can hold uniform-grid weights that get reused at every
+    time step.
+    """
 
 
 @dataclass(frozen=True)
