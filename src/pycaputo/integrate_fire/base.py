@@ -311,7 +311,7 @@ def _perform_step_integrate_fire[F: IntegrateFireModel](
             q = evaluate_timestep_factor(c, m, eest)
 
             # finally estimate a good dt for the next step
-            tmp_state = {"t": t, "n": state.n, "y": yprev}
+            tmp_state = {"t": t, "n": state.n, "y": yprev, "eest": eest}
             if accepted:
                 dtnext = evaluate_timestep_accept(c, m, q, dt, tmp_state)
                 return replace(

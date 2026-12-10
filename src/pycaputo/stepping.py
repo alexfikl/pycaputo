@@ -33,7 +33,7 @@ class IntegratorState[IntegratorCacheT: IntegratorCache]:
     t: float
     """Current time."""
     dt: float
-    """Time step used to arrive at time :attr:`t`."""
+    """Time step from :attr:`t` to :attr:`tnext`."""
 
     y: Array1D[np.floating[Any]]
     """State variable at time :attr:`t`."""
