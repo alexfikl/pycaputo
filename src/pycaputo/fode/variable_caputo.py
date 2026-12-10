@@ -257,7 +257,7 @@ def _advance_state_vo_caputo_backward_euler[F: StateFunction](
     assert m.implicit_solve is not None
     ynext = m.implicit_solve(t, state.y, omega[0], fnext)
 
-    return AdvanceResult(ynext, np.zeros_like(ynext), m.source(t, ynext))
+    return AdvanceResult(ynext, None, m.source(t, ynext))
 
 
 # }}}

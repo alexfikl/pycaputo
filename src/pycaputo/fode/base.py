@@ -59,7 +59,7 @@ def make_integrator_state_default[
         cache=cache,
         eest=0.0,
         q=0.0,
-        trunc=np.zeros_like(y0),
+        trunc=None,
         nrejects=0,
     )
 

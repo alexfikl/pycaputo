@@ -53,7 +53,7 @@ class IntegratorState[IntegratorCacheT: IntegratorCache]:
     """Relative error estimate (useful when using adaptive step size)."""
     q: float
     """Time step adaptation factor (useful when using adaptive step size)."""
-    trunc: Array1D[np.floating[Any]]
+    trunc: Array1D[np.floating[Any]] | None
     """Estimated truncation error (useful when using adaptive step size)."""
     nrejects: int
     """Number of rejected time steps (useful when using adaptive step size)."""
@@ -77,7 +77,7 @@ class AdvanceResult:
 
     y: Array1D[np.floating[Any]]
     """Estimated solution at the next time step."""
-    trunc: Array1D[np.floating[Any]]
+    trunc: Array1D[np.floating[Any]] | None
     """Estimated truncation error at the next time step."""
     storage: Array1D[np.floating[Any]]
     """Array to add to the history storage."""

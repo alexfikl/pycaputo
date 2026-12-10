@@ -56,9 +56,9 @@ def _truncation_error(
     y: Array1D[np.floating[Any]],
     tprev: float,
     yprev: Array1D[np.floating[Any]],
-) -> Array1D[np.floating[Any]]:
+) -> Array1D[np.floating[Any]] | None:
     if not c.is_adaptive:
-        return np.zeros_like(y)
+        return None
 
     from pycaputo.controller import JannelliIntegralController
 

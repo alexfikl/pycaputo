@@ -192,11 +192,14 @@ class Controller:
 def evaluate_error_estimate[D: FractionalOperator, F: StateFunction](
     c: Controller,
     m: FractionalDifferentialEquationMethod[D, F],
-    trunc: Array,
+    trunc: Array | None,
     y: Array,
     yprev: Array,
 ) -> float:
     """Compute a scaled scalar error estimate based on the elementwise error *trunc*.
+
+    *trunc* is *None* for non-adaptive controllers, which do not estimate it.
+    Adaptive controllers will raise an error if they receive *None*.
 
     For most controllers, *trunc* should be an estimate of the local truncation
     error of the method. This truncation error will be scaled by a relative
@@ -208,7 +211,8 @@ def evaluate_error_estimate[D: FractionalOperator, F: StateFunction](
     :func:`evaluate_timestep_factor` and :func:`evaluate_timestep_accept`
     or :func:`evaluate_timestep_reject`.
 
-    :arg trunc: an error estimate for the truncation error at the current time step.
+    :arg trunc: an error estimate for the truncation error at the current time
+        step, or *None* if the method did not estimate one.
     :returns: a scaled estimate of the error that can be used to construct a
         time step controller.
     """
@@ -333,7 +337,7 @@ class FixedController(Controller):
 def _evaluate_error_estimate_fixed[D: FractionalOperator, F: StateFunction](
     c: FixedController,
     m: FractionalDifferentialEquationMethod[D, F],
-    trunc: Array,
+    trunc: Array | None,
     y: Array,
     yprev: Array,
 ) -> float:
@@ -397,7 +401,7 @@ class GivenStepController(Controller):
 def _evaluate_error_estimate_given[D: FractionalOperator, F: StateFunction](
     c: GivenStepController,
     m: FractionalDifferentialEquationMethod[D, F],
-    trunc: Array,
+    trunc: Array | None,
     y: Array,
     yprev: Array,
 ) -> float:
@@ -624,10 +628,13 @@ class AdaptiveController(Controller):
 def _evaluate_error_estimate_adaptive[D: FractionalOperator, F: StateFunction](
     c: AdaptiveController,
     m: FractionalDifferentialEquationMethod[D, F],
-    trunc: Array,
+    trunc: Array | None,
     y: Array,
     yprev: Array,
 ) -> float:
+    if trunc is None:
+        raise TypeError(f"{type(c).__name__!r} requires a truncation error estimate")
+
     if c.nrejects > c.max_rejects:
         return 1.0
 
@@ -915,10 +922,13 @@ class JannelliIntegralController(AdaptiveController):
 def _evaluate_error_estimate_jannelli[D: FractionalOperator, F: StateFunction](
     c: JannelliIntegralController,
     m: FractionalDifferentialEquationMethod[D, F],
-    trunc: Array,
+    trunc: Array | None,
     y: Array,
     yprev: Array,
 ) -> float:
+    if trunc is None:
+        raise TypeError(f"{type(c).__name__!r} requires a truncation error estimate")
+
     if c.nrejects > c.max_rejects:
         return 0.5
 

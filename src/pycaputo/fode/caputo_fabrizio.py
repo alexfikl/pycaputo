@@ -206,7 +206,7 @@ def _advance_state_caputo_fabrizio_atangana_seda2[F: StateFunction](
         dy = M1 * (f - fp) + dt * M2 * (1.5 * f - 0.5 * fp)
 
     ynext = y + dy
-    return AdvanceResult(ynext, np.zeros_like(ynext), m.source(t, ynext))
+    return AdvanceResult(ynext, None, m.source(t, ynext))
 
 
 # }}}
@@ -279,7 +279,7 @@ def _advance_state_caputo_fabrizio_atangana_seda2_extrapolated[F: StateFunction]
         dy = M1 * (2.0 * f - 3.0 * fp + fpp) + dt * M2 * (1.5 * f - 0.5 * fp)
         ynext = y + dy
 
-    return AdvanceResult(ynext, np.zeros_like(ynext), m.source(t, ynext))
+    return AdvanceResult(ynext, None, m.source(t, ynext))
 
 
 # }}}
@@ -347,7 +347,7 @@ def _advance_state_caputo_fabrizio_atangana_seda3[F: StateFunction](
         )
 
     ynext = y + dy
-    return AdvanceResult(ynext, np.zeros_like(ynext), m.source(t, ynext))
+    return AdvanceResult(ynext, None, m.source(t, ynext))
 
 
 # }}}

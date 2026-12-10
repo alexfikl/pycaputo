@@ -222,7 +222,7 @@ def _make_integrator_state_integrate_fire[F: IntegrateFireModel](
         cache=cache,
         eest=0.0,
         q=0.0,
-        trunc=np.zeros_like(y0),
+        trunc=None,
         nrejects=0,
         dtinit=dt,
         spiked=False,
