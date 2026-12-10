@@ -265,7 +265,7 @@ def _advance_state_forward_euler[F: StateFunction](
     ynext = _update_caputo_initial_condition(acc.value, m.y0, t - m.control.tstart)
     # add terminal state
     omega = _quadrature_rectangular_last_weight(m, dt)
-    ynext += omega * m.source(t - dt, y)
+    ynext += omega * acc.fprev
 
     trunc = _truncation_error(m.control, m.alpha, t, ynext, t - dt, y)
     return AdvanceResult(ynext, trunc, m.source(t, ynext))
@@ -628,7 +628,7 @@ def _advance_state_explicit_trapezoidal[F: StateFunction](
     if acc.tlast.size < 2:
         # NOTE: this is one step of forward Euler
         omega = _quadrature_rectangular_last_weight(m, dt)
-        ynext += omega * m.source(t - dt, y)
+        ynext += omega * acc.flast[-1]
     else:
         assert acc.tlast.size == 2
         assert acc.flast.shape[0] == 2
