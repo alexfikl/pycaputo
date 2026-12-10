@@ -10,7 +10,7 @@ packaging==26.4
     #   wheel
 pathspec==1.1.1
     # via hatchling
-pip==26.3
+pip==26.3.1
     # via -r .ci/requirements-build.in
 pluggy==1.7.0
     # via hatchling
