@@ -377,7 +377,7 @@ def norm(
     p: Points,
     x: Array,
     *,
-    ord: int | float | str | None = None,  # ruff: ignore[builtin-argument-shadowing]
+    ord: int | float | str | None = None,  # ruff: ignore[builtin-parameter-shadowing]
     axis: int | tuple[int] | None = None,
     alpha: float = 0.0,
 ) -> Array:
@@ -460,7 +460,7 @@ def relative_norm(
     x: Array,
     ref: Array,
     *,
-    ord: int | float | str | None = None,  # ruff: ignore[builtin-argument-shadowing]
+    ord: int | float | str | None = None,  # ruff: ignore[builtin-parameter-shadowing]
     axis: int | tuple[int] | None = None,
     alpha: float = 0.0,
     eps: float | None = None,

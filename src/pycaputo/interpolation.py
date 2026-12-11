@@ -105,15 +105,15 @@ def wandering(n: int, wanderer: float, landscape: float) -> Iterator[Array]: ...
 @overload
 def wandering(
     n: int,
-    wanderer: bool,  # ruff:ignore[boolean-type-hint-positional-argument]
-    landscape: bool,  # ruff:ignore[boolean-type-hint-positional-argument]
+    wanderer: bool,  # ruff:ignore[boolean-annotated-positional-parameter]
+    landscape: bool,  # ruff:ignore[boolean-annotated-positional-parameter]
 ) -> Iterator[IntegerArray]: ...
 
 
 def wandering(
     n: int,
-    wanderer: int | bool | float = 1.0,  # ruff:ignore[boolean-type-hint-positional-argument]
-    landscape: int | bool | float = 0.0,  # ruff:ignore[boolean-type-hint-positional-argument]
+    wanderer: int | bool | float = 1.0,  # ruff:ignore[boolean-annotated-positional-parameter]
+    landscape: int | bool | float = 0.0,  # ruff:ignore[boolean-annotated-positional-parameter]
 ) -> Iterator[Array | IntegerArray]:
     for i in range(n):
         yield np.array([landscape] * i + [wanderer] + [landscape] * (n - i - 1))
