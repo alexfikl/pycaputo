@@ -602,6 +602,30 @@ class AdaptiveController(Controller):
 
     nrejects: int = field(default=0, init=False)
 
+    if __debug__:
+
+        def __post_init__(self) -> None:
+            super().__post_init__()
+
+            if self.qmin > 1.0:
+                raise ValueError(
+                    "'qmin' should be smaller than 1 for time step reduction"
+                )
+
+            if self.qmax < 1.0:
+                raise ValueError(
+                    "'qmax' should be larger than 1 for time step increase"
+                )
+
+            if self.dtmin < 0.0:
+                raise ValueError(f"'dtmin' cannot be negative: {self.dtmin}")
+
+            if self.abstol < 0.0:
+                raise ValueError(f"'abstol' cannot be negative: {self.abstol}")
+
+            if self.reltol < 0.0:
+                raise ValueError(f"'reltol' cannot be negative: {self.reltol}")
+
     @property
     def max_rejects(self) -> int:
         return 16
@@ -890,7 +914,7 @@ def make_jannelli_controller(
         chimin=chimin,
         chimax=chimax,
         abstol=abstol,
-        reltol=1.0,  # NOTE: not used by this methof
+        reltol=1.0,  # NOTE: not used by this method
     )
 
 
@@ -925,6 +949,14 @@ class JannelliIntegralController(AdaptiveController):
     """Minimum limit of the error estimate."""
     chimax: float
     """Maximum limit of the error estimate."""
+
+    if __debug__:
+
+        def __post_init__(self) -> None:
+            super().__post_init__()
+
+            if self.chimin > self.chimax:
+                raise ValueError("'chimin' cannot be larger than 'chimax'")
 
 
 @evaluate_error_estimate.register(JannelliIntegralController)
@@ -999,11 +1031,12 @@ def _evaluate_timestep_reject_jannelli[D: FractionalOperator, F: StateFunction](
 ) -> float:
     dt = q * dtprev
     if dt <= c.dtmin:
+        # NOTE: no reason to keep trying if we reached dtmin already
         object.__setattr__(c, "nrejects", c.max_rejects + 1)
     else:
         object.__setattr__(c, "nrejects", c.nrejects + 1)
 
-    dt = max(c.dtmin, q * dtprev)
+    dt = max(c.dtmin, dt)
     if c.tfinal is not None:
         eps = 5.0 * np.finfo(m.y0[0].dtype).eps
         dt = min(dt, c.tfinal - state["t"]) + eps
