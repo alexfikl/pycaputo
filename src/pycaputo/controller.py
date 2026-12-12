@@ -13,16 +13,17 @@ if TYPE_CHECKING:
     # NOTE: avoid cyclic import
     from pycaputo.derivatives import FractionalOperator
     from pycaputo.stepping import FractionalDifferentialEquationMethod
-    from pycaputo.typing import Array, StateFunction
+    from pycaputo.typing import Array, ArrayND, StateFunction
 
 # {{{ utils
 
 
 def _hairer_norm(
-    x: Array,
+    x: ArrayND[np.number[Any]],
     *,
     p: int | float | Literal["inf"] | Literal["-inf"] = 2,
-) -> float:
+    axis: int | None = None,
+) -> ArrayND[np.floating[Any]]:
     r"""Computes the norm from Equation 4.11 in [Hairer2008]_
 
     .. math::
@@ -31,19 +32,24 @@ def _hairer_norm(
             \frac{1}{n} \sum_{i = 0}^{n - 1} x^2_i
         }
     """
+    if axis is not None and not 0 <= axis < x.ndim:
+        raise IndexError(f"'axis' is out of bounds for dimension {x.ndim} array")
+
     if p == 2:
-        return float(np.sqrt(np.sum(x**2) / x.size))
+        n = x.shape[axis] if axis is not None else x.size
+        return np.sqrt(np.sum(x**2, axis=axis) / n)  # type: ignore[no-any-return]
 
     if p in {np.inf, "inf"}:
-        return float(np.max(np.abs(x)))
+        return np.max(np.abs(x), axis=axis)  # type: ignore[no-any-return]
 
     if p in {-np.inf, "-inf"}:
-        return float(np.min(np.abs(x)))
+        return np.min(np.abs(x), axis=axis)  # type: ignore[no-any-return]
 
     from numbers import Number
 
     if isinstance(p, (int, float, Number)):
-        return float((np.sum(x**p) / x.size) ** (1.0 / p))
+        n = x.shape[axis] if axis is not None else x.size
+        return (np.sum(x**p, axis=axis) / n) ** (1.0 / p)  # type: ignore[no-any-return]
 
     raise ValueError(f"Unknown norm order: {p!r}")
 
@@ -115,8 +121,8 @@ def estimate_initial_time_step(
     # get a first estimate of the time step
     f0 = f(t0, y0)
 
-    d0 = _hairer_norm(y0 / tol)
-    d1 = _hairer_norm(f0 / tol)
+    d0 = _hairer_norm(y0 / tol).item()
+    d1 = _hairer_norm(f0 / tol).item()
     if d0 < abstol or d1 < abstol:
         h0 = abstol / 100
     else:
@@ -126,7 +132,7 @@ def estimate_initial_time_step(
     y1 = y0 + h0**alpha / gamma(1 + alpha) * f0
     f1 = f(t0 + h0, y1)
 
-    d2 = _hairer_norm((f1 - f0) / tol) / h0
+    d2 = _hairer_norm((f1 - f0) / tol).item() / h0
     dm = max(d1, d2)
     if dm < 1.0e-15:
         h1 = max(abstol / 100, 10 * abstol * h0)
@@ -663,7 +669,7 @@ def _evaluate_error_estimate_adaptive[D: FractionalOperator, F: StateFunction](
         return 1.0
 
     scaled_trunc = trunc / (c.abstol + np.maximum(np.abs(yprev), np.abs(y)) * c.reltol)
-    eest = _hairer_norm(scaled_trunc)
+    eest = _hairer_norm(scaled_trunc).item()
 
     if not np.isfinite(eest):
         raise StepEstimateError("Scaled error estimate is not finite")
@@ -980,7 +986,7 @@ def _evaluate_error_estimate_jannelli[D: FractionalOperator, F: StateFunction](
 
     # ymax = np.abs(yprev)
     # ymax = np.where(ymax < c.abstol, 1.0, ymax)
-    chi = _hairer_norm(trunc, p=2)
+    chi = _hairer_norm(trunc, p=2).item()
 
     # normalize the estimate based on chimin and chimax
     return (chi - c.chimin) / (c.chimax - c.chimin)
