@@ -717,8 +717,12 @@ def _evaluate_timestep_reject_integral[D: FractionalOperator, F: StateFunction](
     dtprev: float,
     state: dict[str, Any],
 ) -> float:
-    object.__setattr__(c, "nrejects", c.nrejects + 1)
     dt = q * dtprev
+    if dt <= c.dtmin:
+        # NOTE: no reason to keep trying if we reached dtmin already
+        object.__setattr__(c, "nrejects", c.max_rejects + 1)
+    else:
+        object.__setattr__(c, "nrejects", c.nrejects + 1)
 
     dt = max(c.dtmin, dt)
     if c.tfinal is not None:
@@ -818,9 +822,14 @@ def _evaluate_timestep_reject_pi[D: FractionalOperator, F: StateFunction](
     dtprev: float,
     state: dict[str, Any],
 ) -> float:
-    object.__setattr__(c, "nrejects", c.nrejects + 1)
+    dt = c.qi * dtprev
+    if dt <= c.dtmin:
+        # NOTE: no reason to keep trying if we reached dtmin already
+        object.__setattr__(c, "nrejects", c.max_rejects + 1)
+    else:
+        object.__setattr__(c, "nrejects", c.nrejects + 1)
 
-    dt = max(c.dtmin, c.qi * dtprev)
+    dt = max(c.dtmin, dt)
     if c.tfinal is not None:
         eps = 5.0 * np.finfo(m.y0[0].dtype).eps
         dt = min(dt, c.tfinal - state["t"]) + eps
