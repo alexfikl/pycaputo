@@ -58,14 +58,11 @@ def check_intervals(
     history: History,
     ts: Array1D[np.floating[Any]],
     ys: Array2D[np.floating[Any]],
-    start: int = 0,
-    stop: int | None = None,
 ) -> None:
-    stop = history.size if stop is None else stop
     covered = np.zeros(max(history.size - 1, 0), dtype=np.int64)
 
     prev: HistoryView | None = None
-    for view in history.intervals(start, stop):
+    for view in history.intervals():
         assert view.size > 0
         assert 0 <= view.overlap <= view.size
         assert np.array_equal(view.ts, ts[view.start : view.start + view.size])
@@ -86,8 +83,7 @@ def check_intervals(
         covered[lo : view.start + view.size - 1] += 1
         prev = view
 
-    expected = np.zeros(max(history.size - 1, 0), dtype=np.int64)
-    expected[start : stop - 1] = 1
+    expected = np.ones(max(history.size - 1, 0), dtype=np.int64)
     assert np.array_equal(covered, expected)
 
 
@@ -183,8 +179,6 @@ def test_history_intervals() -> None:
     assert history.capacity >= n
 
     check_intervals(history, ts, ys)
-    for start, stop in [(1, n - 1), (7, 12), (n - 2, n)]:
-        check_intervals(history, ts, ys, start, stop)
 
     # a preallocated history does not grow while filling
     history = make_chunked_history(n, ys.shape[1:], chunk_size=4, dtype=ys.dtype)
@@ -221,7 +215,6 @@ def test_history_limited_memory() -> None:
     assert np.array_equal(history.storage, ys[-capacity:])
 
     check_intervals(history, ts[-capacity:], ys[-capacity:])
-    check_intervals(history, ts[-capacity:], ys[-capacity:], 2, capacity)
     assert [view.start for view in history.intervals()] == [0]
 
 
@@ -253,17 +246,11 @@ def test_history_chunked(chunk_size: int) -> None:
 
     # every closed interval is covered exactly once, including boundaries
     check_intervals(history, ts, ys)
-    for start, stop in [
-        (0, n),
-        (1, n - 1),
-        (chunk_size - 1, chunk_size + 2),
-    ]:
-        check_intervals(history, ts, ys, start, stop)
 
-        # the first view has no overlap and later views repeat one point
-        views = list(history.intervals(start, stop))
-        assert views[0].overlap == 0
-        assert all(view.overlap == 1 for view in views[1:])
+    # the first view has no overlap and later views repeat one point
+    views = list(history.intervals())
+    assert views[0].overlap == 0
+    assert all(view.overlap == 1 for view in views[1:])
 
     # each chunk after the first repeats the previous chunk's last point; the
     # history can over-allocate, so only check chunks that are fully contained

@@ -90,11 +90,7 @@ class History(ABC):
         """
 
     @abstractmethod
-    def intervals(
-        self,
-        start: int = 0,
-        stop: int | None = None,
-    ) -> Iterator[HistoryView]:
+    def intervals(self) -> Iterator[HistoryView]:
         """Iterate over the history in interval chunks.
 
         The chunk size is implementation defined. The arrays in each chunk are
@@ -307,40 +303,26 @@ class ChunkedHistory(History):
         return replace(result, size=k + 1)
 
     @override
-    def intervals(
-        self,
-        start: int = 0,
-        stop: int | None = None,
-    ) -> Iterator[HistoryView]:
-        start = max(start, 0)
-        stop = self.size if stop is None else min(max(stop, 0), self.size)
-        if start >= stop:
+    def intervals(self) -> Iterator[HistoryView]:
+        if self.size == 0:
             return
 
         chunk_size = self.chunk_size
-        first = True
         for c in range(self.nchunks):
-            L = c * (chunk_size - 1)
-
-            if c > 0 and stop <= L + 1:
+            start = c * (chunk_size - 1)
+            if c > 0 and self.size <= start + 1:
                 break
 
-            R = min(L + chunk_size - 1, self.size - 1)
-
-            lo = max(start, L)
-            hi = min(stop - 1, R)
-            if lo > hi:
-                continue
+            stop = min(start + chunk_size, self.size)
 
             # NOTE: chunks after the first repeat the previous chunk's last point
             # (see `add`), so mark it as an overlap to avoid double counting.
             yield HistoryView(
-                start=lo,
-                overlap=0 if first else 1,
-                ts=self.ts[c, lo - L : hi - L + 1],
-                storage=self.storage[c, lo - L : hi - L + 1],
+                start=start,
+                overlap=0 if c == 0 else 1,
+                ts=self.ts[c, : stop - start],
+                storage=self.storage[c, : stop - start],
             )
-            first = False
 
 
 def make_chunked_history(
@@ -477,22 +459,15 @@ class LimitedMemoryHistory(History):
         )
 
     @override
-    def intervals(
-        self,
-        start: int = 0,
-        stop: int | None = None,
-    ) -> Iterator[HistoryView]:
-        start = max(start, 0)
-        stop = self.size if stop is None else min(max(stop, 0), self.size)
-
-        if start >= stop:
+    def intervals(self) -> Iterator[HistoryView]:
+        if self.size == 0:
             return
 
         yield HistoryView(
-            start=start,
+            start=0,
             overlap=0,
-            ts=self.ts[start:stop],
-            storage=self.storage[start:stop],
+            ts=self.ts[: self.size],
+            storage=self.storage[: self.size],
         )
 
 
