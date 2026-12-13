@@ -500,9 +500,10 @@ def test_variable_order_caputo_chunked_history(chunk_size: int) -> None:
     )
 
     reference = fracevolve(m, quiet=True)
-    nsteps = (control.nsteps or 512) + 2
+    assert control.nsteps is not None
+
     history = make_chunked_history(
-        nsteps, m.y0[0].shape, chunk_size=chunk_size, dtype=m.y0[0].dtype
+        control.nsteps + 1, m.y0[0].shape, chunk_size=chunk_size, dtype=m.y0[0].dtype
     )
     result = fracevolve(m, history=history, quiet=True)
 
