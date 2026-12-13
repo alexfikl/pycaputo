@@ -4,7 +4,7 @@
 from __future__ import annotations
 
 import logging
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
@@ -17,7 +17,7 @@ from pycaputo.derivatives import (
 )
 
 if TYPE_CHECKING:
-    from pycaputo.typing import Array
+    from pycaputo.typing import Array1D
 
 log = logging.getLogger(__name__)
 
@@ -26,8 +26,8 @@ log = logging.getLogger(__name__)
 
 
 def _pow_derivative_caputo(
-    d: CaputoDerivative, t: float | Array, omega: float
-) -> Array:
+    d: CaputoDerivative, t: float | Array1D[np.floating[Any]], omega: float
+) -> Array1D[np.floating[Any]]:
     from math import gamma
 
     alpha = d.alpha
@@ -42,8 +42,8 @@ def _pow_derivative_caputo(
 
 
 def _pow_derivative_riemann_liouville(
-    d: RiemannLiouvilleDerivative, t: float | Array, omega: float
-) -> Array:
+    d: RiemannLiouvilleDerivative, t: float | Array1D[np.floating[Any]], omega: float
+) -> Array1D[np.floating[Any]]:
     from math import gamma
 
     alpha = d.alpha
@@ -58,8 +58,12 @@ def _pow_derivative_riemann_liouville(
 
 
 def pow_derivative(
-    d: FractionalOperator, t: float | Array, *, t0: float = 0.0, omega: float = 1.0
-) -> Array:
+    d: FractionalOperator,
+    t: float | Array1D[np.floating[Any]],
+    *,
+    t0: float = 0.0,
+    omega: float = 1.0,
+) -> Array1D[np.floating[Any]]:
     r"""Evaluates the application of the fractional operator *d* to the power
     function.
 
@@ -99,8 +103,8 @@ def pow_derivative(
 
 
 def _exp_derivative_caputo(
-    d: CaputoDerivative, t: float | Array, omega: float
-) -> Array:
+    d: CaputoDerivative, t: float | Array1D[np.floating[Any]], omega: float
+) -> Array1D[np.floating[Any]]:
     from pymittagleffler import mittag_leffler
 
     alpha = d.alpha
@@ -113,8 +117,8 @@ def _exp_derivative_caputo(
 
 
 def _exp_derivative_riemann_liouville(
-    d: RiemannLiouvilleDerivative, t: float | Array, omega: float
-) -> Array:
+    d: RiemannLiouvilleDerivative, t: float | Array1D[np.floating[Any]], omega: float
+) -> Array1D[np.floating[Any]]:
     from pymittagleffler import mittag_leffler
 
     alpha = d.alpha
@@ -126,8 +130,12 @@ def _exp_derivative_riemann_liouville(
 
 
 def exp_derivative(
-    d: FractionalOperator, t: float | Array, *, t0: float = 0.0, omega: float = 1.0
-) -> Array:
+    d: FractionalOperator,
+    t: float | Array1D[np.floating[Any]],
+    *,
+    t0: float = 0.0,
+    omega: float = 1.0,
+) -> Array1D[np.floating[Any]]:
     r"""Evaluates the application of the fractional operator *d* to the exponential
     function.
 
@@ -167,8 +175,8 @@ def exp_derivative(
 
 
 def _sin_derivative_caputo(
-    d: CaputoDerivative, t: float | Array, omega: float
-) -> Array:
+    d: CaputoDerivative, t: float | Array1D[np.floating[Any]], omega: float
+) -> Array1D[np.floating[Any]]:
     from pymittagleffler import mittag_leffler
 
     alpha = d.alpha
@@ -185,8 +193,8 @@ def _sin_derivative_caputo(
 
 
 def _sin_derivative_riemann_liouville(
-    d: RiemannLiouvilleDerivative, t: float | Array, omega: float
-) -> Array:
+    d: RiemannLiouvilleDerivative, t: float | Array1D[np.floating[Any]], omega: float
+) -> Array1D[np.floating[Any]]:
     from pymittagleffler import mittag_leffler
 
     alpha = d.alpha
@@ -199,8 +207,12 @@ def _sin_derivative_riemann_liouville(
 
 
 def sin_derivative(
-    d: FractionalOperator, t: float | Array, *, t0: float = 0.0, omega: float = 1.0
-) -> Array:
+    d: FractionalOperator,
+    t: float | Array1D[np.floating[Any]],
+    *,
+    t0: float = 0.0,
+    omega: float = 1.0,
+) -> Array1D[np.floating[Any]]:
     r"""Evaluates the application of the fractional operator *d* to the sine function.
 
     .. math::
@@ -239,8 +251,8 @@ def sin_derivative(
 
 
 def _cos_derivative_caputo(
-    d: CaputoDerivative, t: float | Array, omega: float
-) -> Array:
+    d: CaputoDerivative, t: float | Array1D[np.floating[Any]], omega: float
+) -> Array1D[np.floating[Any]]:
     from pymittagleffler import mittag_leffler
 
     alpha = d.alpha
@@ -259,8 +271,8 @@ def _cos_derivative_caputo(
 
 
 def _cos_derivative_riemann_liouville(
-    d: RiemannLiouvilleDerivative, t: float | Array, omega: float
-) -> Array:
+    d: RiemannLiouvilleDerivative, t: float | Array1D[np.floating[Any]], omega: float
+) -> Array1D[np.floating[Any]]:
     from pymittagleffler import mittag_leffler
 
     alpha = d.alpha
@@ -272,8 +284,12 @@ def _cos_derivative_riemann_liouville(
 
 
 def cos_derivative(
-    d: FractionalOperator, t: float | Array, *, t0: float = 0.0, omega: float = 1.0
-) -> Array:
+    d: FractionalOperator,
+    t: float | Array1D[np.floating[Any]],
+    *,
+    t0: float = 0.0,
+    omega: float = 1.0,
+) -> Array1D[np.floating[Any]]:
     r"""Evaluates the application of the fractional operator *d* to the cosine function.
 
     .. math::

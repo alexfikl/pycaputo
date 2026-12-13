@@ -4,7 +4,7 @@
 from __future__ import annotations
 
 import logging
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 import scipy.stats
@@ -12,7 +12,7 @@ import scipy.stats
 if TYPE_CHECKING:
     from scipy.stats._distn_infrastructure import rv_frozen
 
-    from pycaputo.typing import Array, ScalarFunction
+    from pycaputo.typing import Array1D, ScalarFunction
 
 log = logging.getLogger(__name__)
 
@@ -27,7 +27,7 @@ def uniform_diagonal_sample(
     *,
     delta: float = 0.05,
     rng: np.random.Generator | None = None,
-) -> tuple[Array, Array]:
+) -> tuple[Array1D[np.floating[Any]], Array1D[np.floating[Any]]]:
     r"""Sample points uniformly around the diagonal of :math:`[a, b] \times [a, b]`.
 
     This function samples point in
@@ -63,7 +63,7 @@ def uniform_sample_maximum_slopes(
     nslopes: int = 8,
     nbatches: int = 64,
     rng: np.random.Generator | None = None,
-) -> Array:
+) -> Array1D[np.floating[Any]]:
     r"""Uniformly sample slopes of *f* in a neighborhood the diagonal of
     :math:`[a, b] \times [a, b]`.
 
@@ -99,7 +99,7 @@ def uniform_sample_maximum_slopes(
     return smax
 
 
-def fit_reverse_weibull(x: Array) -> rv_frozen:
+def fit_reverse_weibull(x: Array1D[np.floating[Any]]) -> rv_frozen:
     """Fits a reverse Weibull distribution to the CDF of *x*.
 
     See :data:`scipy.stats.weibull_max` for details on the distribution.

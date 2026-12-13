@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
@@ -13,7 +13,7 @@ if TYPE_CHECKING:
     from collections.abc import Iterator
 
     from pycaputo.grid import Points
-    from pycaputo.typing import Array, ScalarFunction
+    from pycaputo.typing import Array1D, Array2D, ScalarFunction
 
 log = logging.getLogger(__name__)
 
@@ -25,10 +25,10 @@ log = logging.getLogger(__name__)
 class _LagrangePoly:
     n: int
     """Order of the Lagrange polynomial."""
-    p: Array
+    p: Array1D[np.floating[Any]]
     """Nodes used to construct the polynomials."""
 
-    def __call__(self, x: Array) -> Array:
+    def __call__(self, x: Array1D[np.floating[Any]]) -> Array1D[np.floating[Any]]:
         n, p = self.n, self.p
         result = np.prod(
             [(x - p[i]) / (p[n] - p[i]) for i in range(p.size) if n != i], axis=0
@@ -37,23 +37,21 @@ class _LagrangePoly:
         return np.array(result)
 
 
-def lagrange_polynomials(p: Array) -> Iterator[ScalarFunction]:
+def lagrange_polynomials(p: Array1D[np.floating[Any]]) -> Iterator[ScalarFunction]:
     """Construct functions to evaluate the Lagrange polynomials."""
     for n in range(p.size):
         yield _LagrangePoly(n, p)
 
 
-def vandermonde(x: Array) -> Array:
+def vandermonde(x: Array1D[np.floating[Any]]) -> Array2D[np.floating[Any]]:
     """Compute the Vandermonde matrix for the monomial polynomials."""
     assert x.ndim == 1
 
     n = np.arange(x.size)
-    x = x.reshape((-1, 1))
-
-    return np.array(x**n)
+    return np.array(x.reshape(-1, 1) ** n)
 
 
-def vandermonde_inverse(x: Array) -> Array:
+def vandermonde_inverse(x: Array1D[np.floating[Any]]) -> Array2D[np.floating[Any]]:
     """Compute the inverse of the Vandermonde matrix from :func:`vandermonde`."""
     vdm = vandermonde(x)
     return np.linalg.pinv(vdm)
@@ -67,9 +65,9 @@ def vandermonde_inverse(x: Array) -> Array:
 
 def lagrange_riemann_liouville_integral(
     p: Points,
-    xi: Array,
+    xi: Array1D[np.floating[Any]],
     alpha: float,
-) -> Iterator[Array]:
+) -> Iterator[Array1D[np.floating[Any]]]:
     r"""Compute the Riemann-Liouville integral of Lagrange polynomials.
 
     Let :math:`\{\phi_{kj}(x)\}` be the :math:`q` Lagrange polynomials constructed
@@ -132,7 +130,7 @@ def lagrange_caputo_derivative(
     n: int,
     *,
     q: int = 0,
-) -> Array:
+) -> Array1D[np.floating[Any]]:
     r"""Compute the Caputo derivative of Lagrange polynomials.
 
     .. math::

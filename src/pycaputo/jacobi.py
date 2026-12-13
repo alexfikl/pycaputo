@@ -4,7 +4,7 @@
 from __future__ import annotations
 
 import math
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
@@ -12,7 +12,7 @@ if TYPE_CHECKING:
     from collections.abc import Iterator
 
     from pycaputo.grid import JacobiGaussLobattoPoints, Points
-    from pycaputo.typing import Array
+    from pycaputo.typing import Array1D
 
 # {{{ Jacobi polynomial related coefficients
 
@@ -122,7 +122,7 @@ def jacobi_polynomial(
     *,
     alpha: float = 0.0,
     beta: float = 0.0,
-) -> Iterator[Array]:
+) -> Iterator[Array1D[np.floating[Any]]]:
     r"""Evaluate the Jacobi polynomials :math:`P^{\alpha, \beta}_n` at the points *p*.
 
     Note that the Jacobi polynomials are only define on :math:`[-1, 1]`, so
@@ -154,7 +154,9 @@ def jacobi_polynomial(
         P1, P0 = Pn, P1
 
 
-def jacobi_derivative(n: int, k: int, alpha: float, beta: float, x: Array) -> Array:
+def jacobi_derivative(
+    n: int, k: int, alpha: float, beta: float, x: Array1D[np.floating[Any]]
+) -> Array1D[np.floating[Any]]:
     r"""Compute the :math:`k`-th derivative of a Jacobi polynomial.
 
     .. math::
@@ -181,7 +183,9 @@ def jacobi_derivative(n: int, k: int, alpha: float, beta: float, x: Array) -> Ar
 # {{{ Jacobi quadrature
 
 
-def jacobi_gauss_lobatto_nodes(n: int, alpha: float, beta: float) -> Array:
+def jacobi_gauss_lobatto_nodes(
+    n: int, alpha: float, beta: float
+) -> Array1D[np.floating[Any]]:
     r"""Construct the Jacobi-Gauss-Lobatto nodes.
 
     The Jacobi-Gauss-Lobatto nodes :math:`\{x\}_{k = 1}^{n - 2}` are the
@@ -203,7 +207,9 @@ def jacobi_gauss_lobatto_nodes(n: int, alpha: float, beta: float) -> Array:
     return x
 
 
-def jacobi_gauss_lobatto_weights(x: Array, alpha: float, beta: float) -> Array:
+def jacobi_gauss_lobatto_weights(
+    x: Array1D[np.floating[Any]], alpha: float, beta: float
+) -> Array1D[np.floating[Any]]:
     """Construct the Jacobi-Gauss-Lobatto quadrature weights.
 
     The weights are described in Theorem 3.27 [Shen2011]_ for the general case
@@ -255,7 +261,7 @@ def jacobi_gauss_lobatto_weights(x: Array, alpha: float, beta: float) -> Array:
 
 def jacobi_riemann_liouville_integral(
     p: JacobiGaussLobattoPoints, alpha: float, *, weighted: bool = True
-) -> Iterator[Array]:
+) -> Iterator[Array1D[np.floating[Any]]]:
     r"""Computes an integral of the Jacobi polynomials used in the definition
     of the Riemann-Liouville integral (see Section 3.3 (I) in [Li2020]_).
 
@@ -328,7 +334,7 @@ def jacobi_caputo_derivative(
     alpha: float,
     *,
     weighted: bool = True,
-) -> Iterator[tuple[int, Array]]:
+) -> Iterator[tuple[int, Array1D[np.floating[Any]]]]:
     r"""Computes an integral of the Jacobi polynomials used in the definition
     of the Caputo derivative (see Section 4.4 in [Li2020]_).
 
@@ -377,7 +383,9 @@ def jacobi_caputo_derivative(
 # {{{ Jacobi project
 
 
-def jacobi_project(f: Array, p: JacobiGaussLobattoPoints) -> Array:
+def jacobi_project(
+    f: Array1D[np.floating[Any]], p: JacobiGaussLobattoPoints
+) -> Array1D[np.floating[Any]]:
     r"""Project a function to the basis of Jacobi polynomials
     (see Equation 4.61 [Li2020]_).
 

@@ -19,7 +19,7 @@ if TYPE_CHECKING:
 
     import rich.table
 
-    from pycaputo.typing import Array, DataclassInstance, PathLike
+    from pycaputo.typing import Array1D, DataclassInstance, PathLike
 
 log = logging.getLogger(__name__)
 
@@ -147,7 +147,12 @@ class EOCRecorder:
 
     @classmethod
     def from_data(
-        cls, name: str, h: Array, error: Array, *, order: float | None = None
+        cls,
+        name: str,
+        h: Array1D[np.floating[Any]],
+        error: Array1D[np.floating[Any]],
+        *,
+        order: float | None = None,
     ) -> EOCRecorder:
         eoc = cls(name=name, order=order)
         for i in range(h.size):
@@ -155,7 +160,9 @@ class EOCRecorder:
 
         return eoc
 
-    def add_data_points(self, h: Array, error: Array) -> None:
+    def add_data_points(
+        self, h: Array1D[np.floating[Any]], error: Array1D[np.floating[Any]]
+    ) -> None:
         """Add multiple data points using :meth:`add_data_point`."""
         for h_i, e_i in zip(h, error, strict=True):
             self.add_data_point(h_i, e_i)
@@ -194,7 +201,9 @@ class EOCRecorder:
         return stringify_eoc(self)
 
 
-def estimate_order_of_convergence(x: Array, y: Array) -> tuple[float, float]:
+def estimate_order_of_convergence(
+    x: Array1D[np.floating[Any]], y: Array1D[np.floating[Any]]
+) -> tuple[float, float]:
     """Computes an estimate of the order of convergence in the least-square sense.
     This assumes that the :math:`(x, y)` pair follows a law of the form
 
@@ -214,8 +223,11 @@ def estimate_order_of_convergence(x: Array, y: Array) -> tuple[float, float]:
 
 
 def estimate_gliding_order_of_convergence(
-    x: Array, y: Array, *, gliding_mean: int | None = None
-) -> Array:
+    x: Array1D[np.floating[Any]],
+    y: Array1D[np.floating[Any]],
+    *,
+    gliding_mean: int | None = None,
+) -> Array1D[np.floating[Any]]:
     assert x.size == y.size
     if x.size <= 1:
         raise RuntimeError("Need at least two values to estimate order.")
