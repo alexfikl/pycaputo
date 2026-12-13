@@ -72,6 +72,7 @@ def make_history(dof: int, chunk_bytes: int | None) -> ChunkedHistory:
         size=size,
         ts=np.zeros((nchunks, chunk_size), dtype=np.float64),
         storage=np.zeros((nchunks, chunk_size, dof), dtype=np.float64),
+        growable=False,
     )
 
 

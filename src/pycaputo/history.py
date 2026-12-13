@@ -185,7 +185,7 @@ class ChunkedHistory(History):
     """An array of shape ``(nchunks, chunk_size)`` containing the time steps."""
     storage: ArrayND[np.floating[Any]] = field(repr=False)
     """An array of shape ``(nchunks, chunk_size, ...)`` containing the values."""
-    growable: bool = True
+    growable: bool
     """If ``False``, new chunks are not allocated when the history is full."""
 
     __hash__ = None
