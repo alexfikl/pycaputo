@@ -293,9 +293,8 @@ class ChunkedHistory(History):
         if i_chunk > 0 and i_offset == 1:
             # NOTE: first point in a chunk: we duplicate it so that downstreams
             # don't need to know about multiple chunks
-            j_chunk, j_offset = index_to_chunk(k - 1, result.chunk_size)
-            result.ts[i_chunk, 0] = result.ts[j_chunk, j_offset]
-            result.storage[i_chunk, 0] = result.storage[j_chunk, j_offset]
+            result.ts[i_chunk, 0] = result.ts[i_chunk - 1, -1]
+            result.storage[i_chunk, 0] = result.storage[i_chunk - 1, -1]
 
         result.ts[i_chunk, i_offset] = t
         result.storage[i_chunk, i_offset] = y
