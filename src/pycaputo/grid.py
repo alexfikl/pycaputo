@@ -71,7 +71,7 @@ class Points:
         """Linearly translate the set of points to the new interval :math:`[a, b]`."""
         # translate from [a', b'] to [0, 1] to [a, b]
         x = a + (b - a) / (self.b - self.a) * (self.x - self.a)
-        return replace(self, a=self.a, b=self.b, x=x)
+        return replace(self, a=a, b=b, x=x)
 
 
 # }}}
@@ -319,11 +319,8 @@ class JacobiGaussLobattoPoints(Points):
     def translate(self, a: float, b: float) -> Points:
         """Linearly translate the set of points to the new interval :math:`[a, b]`."""
         # translate from [a', b'] to [0, 1] to [a, b]
-        r = (b - a) / (self.b - self.a)
-        x = a - r * self.a + r * self.x
-        w = r * self.w
-
-        return replace(self, a=a, b=b, x=x, w=w)
+        result = super().translate(a, b)
+        return replace(result, w=(b - a) / (self.b - self.a) * self.w)
 
 
 def make_jacobi_gauss_lobatto_points(
