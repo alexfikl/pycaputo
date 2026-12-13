@@ -14,7 +14,6 @@ from scipy.special import gamma
 from pycaputo import Solution
 from pycaputo.derivatives import CaputoDerivative
 from pycaputo.fode.caputo import L1Cache, _quadrature_l1_weights, _truncation_error
-from pycaputo.history import make_chunked_history
 from pycaputo.stepping import (
     AdvanceResult,
     FractionalDifferentialEquationMethod,
@@ -188,25 +187,12 @@ def _make_integrator_state_integrate_fire[F: IntegrateFireModel](
     *,
     dtinit: float | None = None,
 ) -> IntegrateFireState:
-    from pycaputo.controller import estimate_initial_time_step
+    from pycaputo.fode.base import estimate_dtinit, make_history_for_method
 
     t = m.control.tstart
     y0 = m.y0[0]
-
-    if dtinit is None:
-        # NOTE: mostly for fixed step size controllers
-        dtinit = getattr(m.control, "dtinit", None)
-
-    if dtinit is None:
-        dt = estimate_initial_time_step(
-            t, y0, m.source, m.smallest_derivative_order, trunc=m.order + 1
-        )
-    else:
-        dt = dtinit
-
-    if history is None:
-        n = m.control.nsteps or 512
-        history = make_chunked_history(n, y0.shape, dtype=y0.dtype)
+    dt = estimate_dtinit(m, dtinit=dtinit)
+    history = make_history_for_method(m, history)
 
     if history.size != 0:
         raise ValueError(f"'history' must be empty: got size={history.size}")

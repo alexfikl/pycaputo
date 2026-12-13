@@ -180,17 +180,15 @@ def _make_integrator_state_vo_caputo_backward_euler[F: StateFunction](
             f"{type(c).__name__!r}"
         )
 
-    from pycaputo.fode.base import make_integrator_state_default
+    from pycaputo.fode.base import (
+        make_history_for_method,
+        make_integrator_state_default,
+    )
 
     y0 = m.y0[0]
     t0 = m.control.tstart
 
-    if history is None:
-        from pycaputo.history import make_chunked_history
-
-        n = m.control.nsteps or 512
-        history = make_chunked_history(n, y0.shape, dtype=y0.dtype)
-
+    history = make_history_for_method(m, history)
     if history.size != 0:
         raise ValueError(f"'history' must be empty: got size={history.size}")
 

@@ -219,17 +219,15 @@ def _make_integrator_state_caputo_pi[F: StateFunction](
     *,
     dtinit: float | None = None,
 ) -> IntegratorState[CaputoProductIntegrationCache]:
-    from pycaputo.fode.base import make_integrator_state_default
+    from pycaputo.fode.base import (
+        make_history_for_method,
+        make_integrator_state_default,
+    )
 
-    y0 = m.y0[0]
     t0 = m.control.tstart
+    y0 = m.y0[0]
 
-    if history is None:
-        from pycaputo.history import make_chunked_history
-
-        n = m.control.nsteps or 512
-        history = make_chunked_history(n, y0.shape, dtype=y0.dtype)
-
+    history = make_history_for_method(m, history)
     if history.size != 0:
         raise ValueError(f"'history' must be empty: got size={history.size}")
 
@@ -1029,15 +1027,15 @@ def _make_integrator_state_caputo_l1[F: StateFunction](
     *,
     dtinit: float | None = None,
 ) -> IntegratorState[L1Cache]:
-    from pycaputo.fode.base import make_integrator_state_default
+    from pycaputo.fode.base import (
+        make_history_for_method,
+        make_integrator_state_default,
+    )
 
     y0 = m.y0[0]
-    if history is None:
-        from pycaputo.history import make_chunked_history
+    t0 = m.control.tstart
 
-        n = m.control.nsteps or 512
-        history = make_chunked_history(n, y0.shape, dtype=y0.dtype)
-
+    history = make_history_for_method(m, history)
     if history.size != 0:
         raise ValueError(f"'history' must be empty: got size={history.size}")
 
@@ -1047,7 +1045,7 @@ def _make_integrator_state_caputo_l1[F: StateFunction](
             f"got {history.dtype} (expected {y0.dtype})"
         )
 
-    history = history.add(m.control.tstart, y0)
+    history = history.add(t0, y0)
 
     alpha = np.array([d.alpha for d in m.ds], dtype=y0.dtype)
     cache = L1Cache(alpha=alpha, g2m=gamma(2 - alpha))
