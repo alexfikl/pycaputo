@@ -95,7 +95,7 @@ def check_intervals(
 def test_history_growth() -> None:
     from pycaputo.history import make_chunked_history
 
-    history = make_chunked_history(32, (2,), dtype=np.float64)
+    history = make_chunked_history(32, (2,), dtype=np.float64, growable=True)
 
     nsizes = 512
     sizes = np.empty(nsizes, dtype=np.int64)
@@ -134,7 +134,7 @@ def test_history_append() -> None:
     from pycaputo.history import make_chunked_history
 
     n = 32
-    history = make_chunked_history(16, (2,), dtype=np.float64)
+    history = make_chunked_history(16, (2,), dtype=np.float64, growable=True)
     assert not history
 
     dt = 0.1
@@ -170,7 +170,7 @@ def test_history_intervals() -> None:
     ts, ys = make_history_data(n, (2,), rng=rng)
 
     # start small on purpose, so the history grows while filling
-    history = make_chunked_history(4, ys.shape[1:], dtype=ys.dtype)
+    history = make_chunked_history(4, ys.shape[1:], dtype=ys.dtype, growable=True)
     history = fill_history(history, ts, ys)
 
     assert len(history) == n
@@ -279,7 +279,7 @@ def test_history_growable() -> None:
     shape = ys.shape[1:]
 
     # growing allocates more than one chunk at a time
-    history = make_chunked_history(4, shape, dtype=ys.dtype)
+    history = make_chunked_history(4, shape, dtype=ys.dtype, growable=True)
     assert history.growable
     assert history.nchunks == 1
 
@@ -399,9 +399,7 @@ def _check_fixed_controller_evolution(
     t = c.tstart
     dtmax = dt = dtinit
 
-    history = make_chunked_history(
-        int((c.tfinal - c.tstart) / dt), yprev.shape, dtype=yprev.dtype
-    )
+    history = make_chunked_history(c.nsteps + 1, yprev.shape, dtype=yprev.dtype)
     integrator = make_integrator_state(m, history, dtinit=dt)
     while not c.finished(integrator.n, integrator.t):
         integrator = perform_step(m, integrator)
