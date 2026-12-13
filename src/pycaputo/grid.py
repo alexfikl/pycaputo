@@ -473,11 +473,9 @@ def relative_norm(
         except ValueError:
             eps = 1.0e-6
 
-    ref_norm = norm(p, ref, ord=ord, axis=axis, alpha=alpha)
     dif_norm = norm(p, x - ref, ord=ord, axis=axis, alpha=alpha)
-
-    if ref_norm < eps:
-        ref_norm = 1.0
+    ref_norm = norm(p, ref, ord=ord, axis=axis, alpha=alpha)
+    ref_norm = np.where(ref_norm < eps, 1.0, ref_norm)
 
     return dif_norm / ref_norm
 
