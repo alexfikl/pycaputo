@@ -13,7 +13,7 @@ import numpy as np
 if TYPE_CHECKING:
     from collections.abc import Iterator
 
-    from pycaputo.typing import Array, IntegerArray
+    from pycaputo.typing import Array1D
 
 
 @dataclass(frozen=True)
@@ -31,9 +31,9 @@ class InterpStencil:
     grids (Runge phenomenon), so they should not be used with high-order.
     """
 
-    coeffs: Array
+    coeffs: Array1D[np.floating[Any]]
     """Coefficients used in the stencil."""
-    offsets: IntegerArray
+    offsets: Array1D[np.integer[Any]]
     """Offsets around the centered :math:`0` used in the stencil."""
     x: float
     """Point at which the interpolation was evaluated."""
@@ -44,7 +44,7 @@ class InterpStencil:
         return self.coeffs.size
 
     @cached_property
-    def padded_coeffs(self) -> IntegerArray:
+    def padded_coeffs(self) -> Array1D[np.integer[Any]]:
         """Padded coefficients that are symmetric around the :math:`0`
         index and can be easily applied as a convolution.
         """
@@ -60,7 +60,9 @@ class InterpStencil:
         return determine_truncation_error(self.offsets, self.x)
 
 
-def apply_interpolation(s: InterpStencil, f: Array) -> Array:
+def apply_interpolation(
+    s: InterpStencil, f: Array1D[np.floating[Any]]
+) -> Array1D[np.floating[Any]]:
     """Apply the stencil to a function *f*.
 
     Note that only interior points are correctly computed. Any boundary
@@ -73,7 +75,7 @@ def apply_interpolation(s: InterpStencil, f: Array) -> Array:
 
 
 def determine_truncation_error(
-    offsets: IntegerArray, x: float, h: float = 1.0
+    offsets: Array1D[np.integer[Any]], x: float, h: float = 1.0
 ) -> float:
     r"""Approximate the truncation error of the Lagrange interpolation.
 
@@ -95,11 +97,15 @@ def determine_truncation_error(
 
 
 @overload
-def wandering(n: int, wanderer: int, landscape: int) -> Iterator[IntegerArray]: ...
+def wandering(
+    n: int, wanderer: int, landscape: int
+) -> Iterator[Array1D[np.integer[Any]]]: ...
 
 
 @overload
-def wandering(n: int, wanderer: float, landscape: float) -> Iterator[Array]: ...
+def wandering(
+    n: int, wanderer: float, landscape: float
+) -> Iterator[Array1D[np.floating[Any]]]: ...
 
 
 @overload
@@ -107,14 +113,14 @@ def wandering(
     n: int,
     wanderer: bool,  # ruff:ignore[boolean-annotated-positional-parameter]
     landscape: bool,  # ruff:ignore[boolean-annotated-positional-parameter]
-) -> Iterator[IntegerArray]: ...
+) -> Iterator[Array1D[np.integer[Any]]]: ...
 
 
 def wandering(
     n: int,
     wanderer: int | bool | float = 1.0,  # ruff:ignore[boolean-annotated-positional-parameter]
     landscape: int | bool | float = 0.0,  # ruff:ignore[boolean-annotated-positional-parameter]
-) -> Iterator[Array | IntegerArray]:
+) -> Iterator[Array1D[np.floating[Any]] | Array1D[np.integer[Any]]]:
     for i in range(n):
         yield np.array([landscape] * i + [wanderer] + [landscape] * (n - i - 1))
 

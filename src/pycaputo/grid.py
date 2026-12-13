@@ -14,7 +14,7 @@ from array_api_compat import array_namespace
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from pycaputo.typing import Array
+    from pycaputo.typing import Array1D, ArrayND
 
 log = logging.getLogger(__name__)
 
@@ -29,7 +29,7 @@ class Points:
     """The left boundary of the interval."""
     b: float
     """The right boundary of the interval."""
-    x: Array
+    x: Array1D[np.floating[Any]]
     """The array of points."""
 
     def __len__(self) -> int:
@@ -51,18 +51,18 @@ class Points:
         return self.x.shape
 
     @cached_property
-    def dx(self) -> Array:
+    def dx(self) -> Array1D[np.floating[Any]]:
         """Distance between points."""
         xp = array_namespace(self.x)
         return xp.diff(self.x)
 
     @cached_property
-    def xm(self) -> Array:
+    def xm(self) -> Array1D[np.floating[Any]]:
         """Array of midpoints."""
         return (self.x[1:] + self.x[:-1]) / 2
 
     @cached_property
-    def dxm(self) -> Array:
+    def dxm(self) -> Array1D[np.floating[Any]]:
         """Distance between midpoints."""
         xp = array_namespace(self.x)
         return xp.diff(self.xm)
@@ -312,7 +312,7 @@ class JacobiGaussLobattoPoints(Points):
     """Parameter of the Jacobi polynomials."""
     beta: float
     """Parameter of the Jacobi poylnomials."""
-    w: Array
+    w: Array1D[np.floating[Any]]
     """Jacobi-Gauss-Lobatto quadrature weights on :math:`[a, b]`."""
 
     @override
@@ -375,12 +375,12 @@ def make_jacobi_gauss_lobatto_points(
 
 def norm(
     p: Points,
-    x: Array,
+    x: ArrayND[np.floating[Any]],
     *,
     ord: int | float | str | None = None,  # ruff: ignore[builtin-parameter-shadowing]
     axis: int | tuple[int] | None = None,
     alpha: float = 0.0,
-) -> Array:
+) -> ArrayND[np.floating[Any]]:
     r"""Evaluate the weighted :math:`\ell^p` norm on the grid *p*.
 
     .. math::
@@ -457,14 +457,14 @@ def norm(
 
 def relative_norm(
     p: Points,
-    x: Array,
-    ref: Array,
+    x: ArrayND[np.floating[Any]],
+    ref: ArrayND[np.floating[Any]],
     *,
     ord: int | float | str | None = None,  # ruff: ignore[builtin-parameter-shadowing]
     axis: int | tuple[int] | None = None,
     alpha: float = 0.0,
     eps: float | None = None,
-) -> Array:
+) -> ArrayND[np.floating[Any]]:
     r"""Evaluate a weighted relative :math:`\ell^p` norm on the grid *p*.
 
     :arg eps: a tolerance on the norm of *ref*.

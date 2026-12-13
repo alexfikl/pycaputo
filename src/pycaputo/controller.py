@@ -13,7 +13,7 @@ if TYPE_CHECKING:
     # NOTE: avoid cyclic import
     from pycaputo.derivatives import FractionalOperator
     from pycaputo.stepping import FractionalDifferentialEquationMethod
-    from pycaputo.typing import Array, ArrayND, StateFunction
+    from pycaputo.typing import Array1D, ArrayND, StateFunction
 
 # {{{ utils
 
@@ -85,7 +85,7 @@ def _normalize_time_span_triple(
 
 def estimate_initial_time_step(
     t0: float,
-    y0: Array,
+    y0: Array1D[np.floating[Any]],
     f: StateFunction,
     alpha: float,
     *,
@@ -198,9 +198,9 @@ class Controller:
 def evaluate_error_estimate[D: FractionalOperator, F: StateFunction](
     c: Controller,
     m: FractionalDifferentialEquationMethod[D, F],
-    trunc: Array | None,
-    y: Array,
-    yprev: Array,
+    trunc: Array1D[np.floating[Any]] | None,
+    y: Array1D[np.floating[Any]],
+    yprev: Array1D[np.floating[Any]],
 ) -> float:
     """Compute a scaled scalar error estimate based on the elementwise error *trunc*.
 
@@ -343,9 +343,9 @@ class FixedController(Controller):
 def _evaluate_error_estimate_fixed[D: FractionalOperator, F: StateFunction](
     c: FixedController,
     m: FractionalDifferentialEquationMethod[D, F],
-    trunc: Array | None,
-    y: Array,
-    yprev: Array,
+    trunc: Array1D[np.floating[Any]] | None,
+    y: Array1D[np.floating[Any]],
+    yprev: Array1D[np.floating[Any]],
 ) -> float:
     return 0.0
 
@@ -390,7 +390,7 @@ class GivenStepController(Controller):
     mesh for the L1 method).
     """
 
-    timesteps: Array
+    timesteps: Array1D[np.floating[Any]]
     """Fixed time step array used by the controller."""
 
     @property
@@ -407,9 +407,9 @@ class GivenStepController(Controller):
 def _evaluate_error_estimate_given[D: FractionalOperator, F: StateFunction](
     c: GivenStepController,
     m: FractionalDifferentialEquationMethod[D, F],
-    trunc: Array | None,
-    y: Array,
-    yprev: Array,
+    trunc: Array1D[np.floating[Any]] | None,
+    y: Array1D[np.floating[Any]],
+    yprev: Array1D[np.floating[Any]],
 ) -> float:
     return 0.0
 
@@ -658,9 +658,9 @@ class AdaptiveController(Controller):
 def _evaluate_error_estimate_adaptive[D: FractionalOperator, F: StateFunction](
     c: AdaptiveController,
     m: FractionalDifferentialEquationMethod[D, F],
-    trunc: Array | None,
-    y: Array,
-    yprev: Array,
+    trunc: Array1D[np.floating[Any]] | None,
+    y: Array1D[np.floating[Any]],
+    yprev: Array1D[np.floating[Any]],
 ) -> float:
     if trunc is None:
         raise TypeError(f"{type(c).__name__!r} requires a truncation error estimate")
@@ -969,9 +969,9 @@ class JannelliIntegralController(AdaptiveController):
 def _evaluate_error_estimate_jannelli[D: FractionalOperator, F: StateFunction](
     c: JannelliIntegralController,
     m: FractionalDifferentialEquationMethod[D, F],
-    trunc: Array | None,
-    y: Array,
-    yprev: Array,
+    trunc: Array1D[np.floating[Any]] | None,
+    y: Array1D[np.floating[Any]],
+    yprev: Array1D[np.floating[Any]],
 ) -> float:
     if trunc is None:
         raise TypeError(f"{type(c).__name__!r} requires a truncation error estimate")

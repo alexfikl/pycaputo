@@ -3,14 +3,14 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
 
-    from pycaputo.typing import Array
+    from pycaputo.typing import Array1D
 
 # {{{ Lubich1986 weights
 
@@ -26,7 +26,7 @@ def lubich_bdf_starting_weights_count(order: int, alpha: float) -> int:
     return floor(1 / abs(alpha)) - 1
 
 
-def lubich_bdf_weights(alpha: float, order: int, n: int) -> Array:
+def lubich_bdf_weights(alpha: float, order: int, n: int) -> Array1D[np.floating[Any]]:
     r"""This function generates the weights for the p-BDF methods of [Lubich1986]_.
 
     Table 1 from [Lubich1986]_ gives the generating functions. The weights
@@ -104,8 +104,13 @@ def lubich_bdf_weights(alpha: float, order: int, n: int) -> Array:
 
 
 def lubich_bdf_starting_weights(
-    w: Array, s: int, alpha: float, *, beta: float = 1.0, atol: float | None = None
-) -> Iterator[Array]:
+    w: Array1D[np.floating[Any]],
+    s: int,
+    alpha: float,
+    *,
+    beta: float = 1.0,
+    atol: float | None = None,
+) -> Iterator[Array1D[np.floating[Any]]]:
     r"""Constructs starting weights for a given set of weights *w* from [Lubich1986]_.
 
     The starting weights are introduced to handle a lack of smoothness of the
