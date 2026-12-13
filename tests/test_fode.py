@@ -187,7 +187,7 @@ def test_history_intervals() -> None:
         check_intervals(history, ts, ys, start, stop)
 
     # a preallocated history does not grow while filling
-    history = make_chunked_history(4, ys.shape[1:], capacity=n, dtype=ys.dtype)
+    history = make_chunked_history(n, ys.shape[1:], chunk_size=4, dtype=ys.dtype)
     nchunks = history.nchunks
 
     history = fill_history(history, ts, ys)
@@ -242,7 +242,9 @@ def test_history_chunked(chunk_size: int) -> None:
     n = 20
     ts, ys = make_history_data(n, (2,), rng=rng)
 
-    history = make_chunked_history(chunk_size, ys.shape[1:], dtype=ys.dtype)
+    history = make_chunked_history(
+        n, ys.shape[1:], chunk_size=chunk_size, dtype=ys.dtype
+    )
     history = fill_history(history, ts, ys)
 
     assert len(history) == n
@@ -316,13 +318,60 @@ def test_history_growable() -> None:
         history.add(ts[4], ys[4])
 
     # but can be preallocated to the required size
-    history = make_chunked_history(4, shape, capacity=n, dtype=ys.dtype, growable=False)
+    history = make_chunked_history(
+        n, shape, chunk_size=4, dtype=ys.dtype, growable=False
+    )
     nchunks = history.nchunks
 
     history = fill_history(history, ts, ys)
     assert history.nchunks == nchunks
     assert len(history) == n
     check_intervals(history, ts, ys)
+
+
+# }}}
+
+
+# {{{ test_history_default_chunks
+
+
+def test_history_default_chunks() -> None:
+    from pycaputo.history import (
+        DEFAULT_CHUNK_BYTES,
+        MIN_CHUNK_SIZE,
+        default_chunk_size,
+        make_chunked_history,
+    )
+
+    shape = (1,)
+    dtype = np.float64
+
+    # small histories fit in a single chunk
+    history = make_chunked_history(64, shape, dtype=dtype)
+    assert history.nchunks == 1
+    assert history.chunk_size == 64
+
+    # large histories are split to target the default chunk size
+    capacity = 1 << 20
+    history = make_chunked_history(capacity, shape, dtype=dtype)
+
+    assert history.nchunks > 1
+    assert history.capacity >= capacity
+    assert history.chunk_size * 16 <= DEFAULT_CHUNK_BYTES
+    assert default_chunk_size(capacity, shape, dtype=dtype) == history.chunk_size
+
+    # wide states are clamped by the minimum chunk size
+    chunk_size = default_chunk_size(capacity, (1024,), dtype=dtype)
+    assert chunk_size >= MIN_CHUNK_SIZE
+    assert chunk_size < default_chunk_size(capacity, shape, dtype=dtype)
+
+    # the number of chunks can be requested directly
+    history = make_chunked_history(capacity, shape, nchunks=8, dtype=dtype)
+    assert history.nchunks <= 8
+    assert history.capacity >= capacity
+
+    with pytest.raises(ValueError, match="only one"):
+        make_chunked_history(capacity, shape, chunk_size=16, nchunks=8, dtype=dtype)
 
 
 # }}}

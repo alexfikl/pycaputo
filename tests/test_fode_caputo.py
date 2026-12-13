@@ -272,7 +272,7 @@ def test_fode_caputo_system[D: FractionalOperator](
         if history_type == "full":
             history = make_chunked_history(n // 2, y0.shape, dtype=y0.dtype)
         elif history_type == "chunked":
-            history = make_chunked_history(16, y0.shape, dtype=y0.dtype)
+            history = make_chunked_history(n, y0.shape, chunk_size=16, dtype=y0.dtype)
         else:
             raise ValueError(f"'history_type' has unsupported value: {history_type!r}")
 
@@ -496,7 +496,10 @@ def test_variable_order_caputo_chunked_history(chunk_size: int) -> None:
     )
 
     reference = fracevolve(m, quiet=True)
-    history = make_chunked_history(chunk_size, m.y0[0].shape, dtype=m.y0[0].dtype)
+    nsteps = (control.nsteps or 512) + 2
+    history = make_chunked_history(
+        nsteps, m.y0[0].shape, chunk_size=chunk_size, dtype=m.y0[0].dtype
+    )
     result = fracevolve(m, history=history, quiet=True)
 
     assert np.allclose(result.y, reference.y, rtol=0.0, atol=1.0e-13)

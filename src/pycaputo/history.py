@@ -108,6 +108,13 @@ class History(ABC):
 # {{{ ChunkedHistory
 
 
+DEFAULT_CHUNK_BYTES = 1 << 20
+"""Default target size (in bytes) for the time steps and values of a chunk."""
+
+MIN_CHUNK_SIZE = 64
+"""Minimum number of time steps in a chunk."""
+
+
 def index_to_chunk(i: int, chunk_size: int) -> tuple[int, int]:
     if i < chunk_size:
         return 0, i
@@ -122,6 +129,31 @@ def nchunks_for_capacity(capacity: int, chunk_size: int) -> int:
 
     q, r = divmod(capacity - chunk_size, chunk_size - 1)
     return q + 1 + int(bool(r))
+
+
+def chunk_size_for_nchunks(capacity: int, nchunks: int) -> int:
+    if nchunks < 1:
+        raise ValueError(f"number of chunks must be >= 1: {nchunks}")
+
+    return max(2, 1 + -(-(capacity - 1) // nchunks))
+
+
+def default_chunk_size(
+    capacity: int,
+    shape: tuple[int, ...],
+    *,
+    dtype: DTypeLike | None = None,
+    chunk_bytes: int = DEFAULT_CHUNK_BYTES,
+) -> int:
+    """Estimate the chunk size given the state size and the required capacity."""
+    itemsize = np.dtype(dtype).itemsize  # ty: ignore[no-matching-overload]
+    # ts (float64) + storage (dtype) size
+    entry_size = (
+        np.dtype(np.float64).itemsize + int(np.prod(shape, dtype=np.int64)) * itemsize
+    )
+    chunk_size = max(chunk_bytes // entry_size, MIN_CHUNK_SIZE)
+
+    return min(chunk_size, max(capacity, 2))
 
 
 @dataclass(frozen=True, eq=False)
@@ -142,7 +174,7 @@ class ChunkedHistory(History):
     """An array of shape ``(nchunks, chunk_size)`` containing the time steps."""
     storage: ArrayND[np.floating[Any]] = field(repr=False)
     """An array of shape ``(nchunks, chunk_size, ...)`` containing the values."""
-    growable: bool
+    growable: bool = True
     """If ``False``, new chunks are not allocated when the history is full."""
 
     __hash__ = None
@@ -305,29 +337,43 @@ class ChunkedHistory(History):
 
 
 def make_chunked_history(
-    chunk_size: int,
+    capacity: int,
     shape: tuple[int, ...],
     *,
-    capacity: int | None = None,
+    chunk_size: int | None = None,
+    nchunks: int | None = None,
     dtype: DTypeLike | None = None,
-    growable: bool = True,
+    growable: bool = False,
 ) -> ChunkedHistory:
-    """Create a new empty :class:`ChunkedHistory`.
+    """Create a new empty :class:`ChunkedHistory` for *capacity* time steps.
 
-    :arg chunk_size: number of time steps stored in a single chunk.
+    All the chunks needed to store the given capacity are allocated up front,
+    so no reallocation is necessary while filling the history.
+
+    :arg capacity: total number of time steps to store.
     :arg shape: shape of the stored data.
-    :arg capacity: total number of time steps to preallocate. If given, all the
-        chunks needed to store them are allocated up front, so no reallocation
-        is necessary while filling the history. By default, a single chunk is
-        allocated.
+    :arg chunk_size: number of time steps stored in a single chunk. If not
+        given, a size targeting :data:`DEFAULT_CHUNK_BYTES` is used (and at
+        least :data:`MIN_CHUNK_SIZE` time steps).
+    :arg nchunks: desired number of chunks. Only one of ``chunk_size`` and
+        ``nchunks`` can be given.
     :arg dtype: dtype of the stored data.
     :arg growable: if ``False``, no new chunks are allocated when the history is
         full and :meth:`ChunkedHistory.add` raises a :class:`RuntimeError`.
     """
+    if chunk_size is not None and nchunks is not None:
+        raise ValueError("only one of 'chunk_size' and 'nchunks' can be given")
+
+    if chunk_size is None:
+        if nchunks is None:
+            chunk_size = default_chunk_size(capacity, shape, dtype=dtype)
+        else:
+            chunk_size = chunk_size_for_nchunks(capacity, nchunks)
+
     if chunk_size < 2:
         raise ValueError(f"chunk size must be at least 2: {chunk_size}")
 
-    nchunks = 1 if capacity is None else nchunks_for_capacity(capacity, chunk_size)
+    nchunks = nchunks_for_capacity(capacity, chunk_size)
 
     return ChunkedHistory(
         size=0,
