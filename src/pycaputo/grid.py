@@ -5,7 +5,6 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass, replace
-from functools import cached_property
 from typing import TYPE_CHECKING, Any, override
 
 import numpy as np
@@ -50,18 +49,18 @@ class Points:
         """The shape of the points array in the set."""
         return self.x.shape
 
-    @cached_property
+    @property
     def dx(self) -> Array1D[np.floating[Any]]:
         """Distance between points."""
         xp = array_namespace(self.x)
         return xp.diff(self.x)
 
-    @cached_property
+    @property
     def xm(self) -> Array1D[np.floating[Any]]:
         """Array of midpoints."""
         return (self.x[1:] + self.x[:-1]) / 2
 
-    @cached_property
+    @property
     def dxm(self) -> Array1D[np.floating[Any]]:
         """Distance between midpoints."""
         xp = array_namespace(self.x)
