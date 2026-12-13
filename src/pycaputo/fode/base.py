@@ -21,6 +21,53 @@ if TYPE_CHECKING:
 log = logging.getLogger(__name__)
 
 
+def estimate_dtinit[D: FractionalOperator, F: StateFunction](
+    m: FractionalDifferentialEquationMethod[D, F],
+    *,
+    dtinit: float | None = None,
+) -> float:
+    if dtinit is not None:
+        return dtinit
+
+    dtinit = getattr(m.control, "dtinit", None)
+    if dtinit is not None:
+        return dtinit
+
+    from pycaputo.controller import estimate_initial_time_step
+
+    return estimate_initial_time_step(
+        m.control.tstart,
+        m.y0[0],
+        m.source,
+        m.smallest_derivative_order,
+        trunc=m.order + 1,
+    )
+
+
+def make_history_for_method[D: FractionalOperator, F: StateFunction](
+    m: FractionalDifferentialEquationMethod[D, F],
+    history: History | None = None,
+) -> History:
+    if history is not None:
+        return history
+
+    from pycaputo.history import chunk_size_from_bytes, make_chunked_history
+
+    c = m.control
+    y0 = m.y0[0]
+    if c.nsteps is not None:
+        # NOTE: the initial condition plus one point per accepted step
+        capacity = c.nsteps + 1
+        growable = False
+    else:
+        # NOTE: the number of steps is unknown, so we start with a single chunk
+        # and let the history grow as needed
+        capacity = chunk_size_from_bytes(y0.shape, dtype=y0.dtype)
+        growable = True
+
+    return make_chunked_history(capacity, y0.shape, dtype=y0.dtype, growable=growable)
+
+
 def make_integrator_state_default[
     D: FractionalOperator,
     F: StateFunction,
@@ -32,27 +79,11 @@ def make_integrator_state_default[
     *,
     dtinit: float | None = None,
 ) -> IntegratorState[C]:
-    from pycaputo.controller import estimate_initial_time_step
-
-    t = m.control.tstart
-    y0 = m.y0[0]
-
-    if dtinit is None:
-        # NOTE: mostly for fixed step size controllers
-        dtinit = getattr(m.control, "dtinit", None)
-
-    if dtinit is None:
-        dt = estimate_initial_time_step(
-            t, y0, m.source, m.smallest_derivative_order, trunc=m.order + 1
-        )
-    else:
-        dt = dtinit
-
     return IntegratorState(
         n=0,
-        t=t,
-        dt=dt,
-        y=y0,
+        t=m.control.tstart,
+        dt=estimate_dtinit(m, dtinit=dtinit),
+        y=m.y0[0],
         history=history,
         cache=cache,
         eest=0.0,
