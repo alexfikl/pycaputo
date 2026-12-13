@@ -250,10 +250,6 @@ class ChunkedHistory(History):
         """Total number of time steps that fit in the allocated chunks."""
         return self.chunk_size + (self.nchunks - 1) * (self.chunk_size - 1)
 
-    @property
-    def should_grow(self) -> bool:
-        return self.size >= self.capacity
-
     def grow(self) -> Self:
         """Allocate more chunks and copy the existing data into them.
 
