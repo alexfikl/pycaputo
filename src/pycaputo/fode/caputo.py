@@ -26,7 +26,7 @@ from pycaputo.stepping import (
     make_integrator_state,
     perform_step,
 )
-from pycaputo.typing import Array, Array1D, Array2D, StateFunction
+from pycaputo.typing import Array1D, Array2D, StateFunction
 
 if TYPE_CHECKING:
     from pycaputo.controller import Controller
@@ -103,7 +103,7 @@ def _quadrature_trapezoidal_weights[F: StateFunction](
     cache: CaputoProductIntegrationCache,
     t: float,
     ts: Array1D[np.floating[Any]],
-) -> Array:
+) -> Array2D[np.floating[Any]]:
     if ts.size < 2:
         return np.zeros((ts.size, cache.alpha.size), dtype=ts.dtype)
 
