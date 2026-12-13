@@ -186,10 +186,10 @@ def _make_integrator_state_vo_caputo_backward_euler[F: StateFunction](
     t0 = m.control.tstart
 
     if history is None:
-        from pycaputo.history import make_in_memory_history
+        from pycaputo.history import make_chunked_history
 
         n = m.control.nsteps or 512
-        history = make_in_memory_history(n, y0.shape, dtype=y0.dtype)
+        history = make_chunked_history(n, y0.shape, dtype=y0.dtype)
 
     if history.size != 0:
         raise ValueError(f"'history' must be empty: got size={history.size}")

@@ -15,7 +15,7 @@ if TYPE_CHECKING:
 
     from numpy.typing import DTypeLike
 
-    from pycaputo.typing import Array1D, ArrayND
+    from pycaputo.typing import Array1D, Array2D, ArrayND
 
 log = logging.getLogger(__name__)
 
@@ -85,7 +85,8 @@ class History(ABC):
 
         Note that adding can reuse buffers, so it should not be called multiple
         times on the same history object. The history is also automatically
-        grown if it exceeds the current capacity.
+        grown if it exceeds the current capacity and the implementation
+        supports growing.
         """
 
     @abstractmethod
@@ -104,41 +105,87 @@ class History(ABC):
 # }}}
 
 
-# {{{ InMemoryHistory
+# {{{ ChunkedHistory
+
+
+def index_to_chunk(i: int, chunk_size: int) -> tuple[int, int]:
+    if i < chunk_size:
+        return 0, i
+
+    q, r = divmod(i - chunk_size, chunk_size - 1)
+    return q + 1, r + 1
+
+
+def nchunks_for_capacity(capacity: int, chunk_size: int) -> int:
+    if capacity <= chunk_size:
+        return 1
+
+    q, r = divmod(capacity - chunk_size, chunk_size - 1)
+    return q + 1 + int(bool(r))
 
 
 @dataclass(frozen=True, eq=False)
-class InMemoryHistory(History):
-    """A simple in-memory history implementation."""
+class ChunkedHistory(History):
+    """An in-memory history implementation using chunks.
+
+    Every chunk after the first repeats the last point of the previous chunk in
+    its first entry, so that each chunk spans complete intervals.
+
+    The number of chunks can be preallocated using :func:`make_chunked_history`.
+    If :attr:`growable` is set, new chunks are allocated geometrically when the
+    capacity is exceeded, otherwise :meth:`add` raises a :class:`RuntimeError`.
+    """
 
     size: int
     """The amount of :attr:`ts` and :attr:`storage` that is currently filled."""
-    ts: Array1D[np.floating[Any]] = field(repr=False)
-    """An array of shape ``(n,)`` containing the fixed time steps."""
+    ts: Array2D[np.floating[Any]] = field(repr=False)
+    """An array of shape ``(nchunks, chunk_size)`` containing the time steps."""
     storage: ArrayND[np.floating[Any]] = field(repr=False)
-    """An array of shape ``(n, ...)`` containing the stored values."""
+    """An array of shape ``(nchunks, chunk_size, ...)`` containing the values."""
+    growable: bool
+    """If ``False``, new chunks are not allocated when the history is full."""
+
+    __hash__ = None
 
     if __debug__:
 
         def __post_init__(self) -> None:
-            if self.ts.shape != self.storage.shape[:1]:
+            if self.ts.ndim != 2:
+                raise ValueError(f"'ts' must be 2D: got {self.ts.shape}")
+
+            if self.storage.ndim < 2:
                 raise ValueError(
-                    f"history capacity does not match: got {self.storage.shape[0]} "
+                    f"'storage' must be at least 2D: got {self.storage.shape}"
+                )
+
+            if self.ts.shape[0] != self.storage.shape[0]:
+                raise ValueError(
+                    f"number of chunks does not match: got {self.storage.shape[0]} "
                     f"(expected {self.ts.shape[0]})"
                 )
 
-            if self.size < 0 or self.size > self.ts.shape[0]:
+            if self.ts.shape[1] != self.storage.shape[1]:
                 raise ValueError(
-                    "history size is invalid: "
-                    f"got capacity={self.ts.shape[0]} and size={self.size}"
+                    f"chunk size does not match: got {self.storage.shape[1]} "
+                    f"(expected {self.ts.shape[1]})"
                 )
 
-    __hash__ = None
+            if self.nchunks < 1:
+                raise ValueError(f"history has no chunks: {self.nchunks}")
+
+            if self.chunk_size < 2:
+                raise ValueError(f"chunk size must be at least 2: {self.chunk_size}")
+
+            if self.size < 0 or self.size > self.capacity:
+                raise ValueError(
+                    "history size is invalid: "
+                    f"got capacity={self.capacity} and size={self.size}"
+                )
 
     @property
     @override
     def shape(self) -> tuple[int, ...]:
-        return self.storage.shape[1:]
+        return self.storage.shape[2:]
 
     @property
     @override
@@ -146,30 +193,48 @@ class InMemoryHistory(History):
         return self.storage.dtype
 
     @property
+    def nchunks(self) -> int:
+        """The number of currently allocated chunks."""
+        return self.ts.shape[0]
+
+    @property
+    def chunk_size(self) -> int:
+        """The size of a single chunk."""
+        return self.ts.shape[1]
+
+    @property
+    def capacity(self) -> int:
+        """Total number of time steps that fit in the allocated chunks."""
+        return self.chunk_size + (self.nchunks - 1) * (self.chunk_size - 1)
+
+    @property
     def should_grow(self) -> bool:
-        return self.size == self.ts.shape[0]
+        return self.size >= self.capacity
 
     def grow(self) -> Self:
-        """Grow the capacity of the in memory history.
+        """Allocate more chunks and copy the existing data into them.
 
-        Note that this function always increases the capacity, even if the history
-        is not full. :meth:`add` calls this automatically, so it should not be
-        called unless needed.
+        Note that this function always increases the capacity, even if the
+        history is not full. :meth:`add` calls this automatically, so it should
+        not be called unless needed.
         """
+        if not self.growable:
+            raise RuntimeError(f"{type(self).__name__!r} cannot grow")
 
         # NOTE: mostly following the growth pattern of python lists
         # https://github.com/python/cpython/blob/76bef3832bae64664882e27ecb6f89800a12cf43/Objects/listobject.c#L73
-        new_size = self.ts.shape[0]
-        new_size = new_size + (new_size >> 3) + (3 if new_size < 9 else 6)
+        new_nchunks = self.nchunks
+        new_nchunks += (new_nchunks >> 3) + (3 if new_nchunks < 9 else 6)
 
-        # NOTE: avoiding going through self.empty to keep the ts dtype
-        ts = np.empty(new_size, dtype=self.ts.dtype)
-        ts[: self.size] = self.ts[: self.size]
+        ts = np.empty((new_nchunks, self.chunk_size), dtype=self.ts.dtype)
+        ts[: self.nchunks] = self.ts
 
-        storage = np.empty((new_size, *self.shape), dtype=self.storage.dtype)
-        storage[: self.size] = self.storage[: self.size]
+        storage = np.empty(
+            (new_nchunks, self.chunk_size, *self.shape), dtype=self.storage.dtype
+        )
+        storage[: self.nchunks] = self.storage
 
-        return type(self)(size=self.size, ts=ts, storage=storage)
+        return replace(self, ts=ts, storage=storage)
 
     @override
     def add(
@@ -183,19 +248,179 @@ class InMemoryHistory(History):
                 f"got {np.shape(y)} (expected {self.shape})"
             )
 
+        k = self.size
+        i_chunk, i_offset = index_to_chunk(k, self.chunk_size)
+
         result = self
-        if self.should_grow:
+        while i_chunk >= result.nchunks:
             result = result.grow()
 
-        k = result.size
-        result.ts[k] = t
-        result.storage[k] = y
+        if i_chunk > 0 and i_offset == 1:
+            # NOTE: first point in a chunk: we duplicate it so that downstreams
+            # don't need to know about multiple chunks
+            j_chunk, j_offset = index_to_chunk(k - 1, result.chunk_size)
+            result.ts[i_chunk, 0] = result.ts[j_chunk, j_offset]
+            result.storage[i_chunk, 0] = result.storage[j_chunk, j_offset]
+
+        result.ts[i_chunk, i_offset] = t
+        result.storage[i_chunk, i_offset] = y
+
+        return replace(result, size=k + 1)
+
+    @override
+    def intervals(
+        self,
+        start: int = 0,
+        stop: int | None = None,
+    ) -> Iterator[HistoryView]:
+        start = max(start, 0)
+        stop = self.size if stop is None else min(max(stop, 0), self.size)
+        if start >= stop:
+            return
+
+        chunk_size = self.chunk_size
+        first = True
+        for c in range(self.nchunks):
+            L = c * (chunk_size - 1)
+
+            if c > 0 and stop <= L + 1:
+                break
+
+            R = min(L + chunk_size - 1, self.size - 1)
+
+            lo = max(start, L)
+            hi = min(stop - 1, R)
+            if lo > hi:
+                continue
+
+            # NOTE: chunks after the first repeat the previous chunk's last point
+            # (see `add`), so mark it as an overlap to avoid double counting.
+            yield HistoryView(
+                start=lo,
+                overlap=0 if first else 1,
+                ts=self.ts[c, lo - L : hi - L + 1],
+                storage=self.storage[c, lo - L : hi - L + 1],
+            )
+            first = False
+
+
+def make_chunked_history(
+    chunk_size: int,
+    shape: tuple[int, ...],
+    *,
+    capacity: int | None = None,
+    dtype: DTypeLike | None = None,
+    growable: bool = True,
+) -> ChunkedHistory:
+    """Create a new empty :class:`ChunkedHistory`.
+
+    :arg chunk_size: number of time steps stored in a single chunk.
+    :arg shape: shape of the stored data.
+    :arg capacity: total number of time steps to preallocate. If given, all the
+        chunks needed to store them are allocated up front, so no reallocation
+        is necessary while filling the history. By default, a single chunk is
+        allocated.
+    :arg dtype: dtype of the stored data.
+    :arg growable: if ``False``, no new chunks are allocated when the history is
+        full and :meth:`ChunkedHistory.add` raises a :class:`RuntimeError`.
+    """
+    if chunk_size < 2:
+        raise ValueError(f"chunk size must be at least 2: {chunk_size}")
+
+    nchunks = 1 if capacity is None else nchunks_for_capacity(capacity, chunk_size)
+
+    return ChunkedHistory(
+        size=0,
+        ts=np.empty((nchunks, chunk_size), dtype=np.float64),
+        storage=np.empty((nchunks, chunk_size, *shape), dtype=dtype),
+        growable=growable,
+    )
+
+
+# }}}
+
+
+# {{{ LimitedMemoryHistory
+
+
+@dataclass(frozen=True, eq=False)
+class LimitedMemoryHistory(History):
+    """An in-memory history implementation that discards the oldest data.
+
+    The data is stored in flat arrays of shape ``(capacity,)`` and
+    ``(capacity, ...)``. Once the capacity is reached, every new point shifts
+    the existing data by one and discards the oldest point.
+    """
+
+    size: int
+    """The amount of :attr:`ts` and :attr:`storage` that is currently filled."""
+    ts: Array1D[np.floating[Any]] = field(repr=False)
+    """An array of shape ``(capacity,)`` containing the time steps."""
+    storage: ArrayND[np.floating[Any]] = field(repr=False)
+    """An array of shape ``(capacity, ...)`` containing the stored values."""
+
+    __hash__ = None
+
+    if __debug__:
+
+        def __post_init__(self) -> None:
+            if self.ts.shape != self.storage.shape[:1]:
+                raise ValueError(
+                    f"history capacity does not match: got {self.storage.shape[0]} "
+                    f"(expected {self.ts.shape[0]})"
+                )
+
+            if self.capacity == 0:
+                raise ValueError(f"capacity must be > 0: {self.capacity}")
+
+            if self.size < 0 or self.size > self.capacity:
+                raise ValueError(
+                    "history size is invalid: "
+                    f"got capacity={self.capacity} and size={self.size}"
+                )
+
+    @property
+    @override
+    def shape(self) -> tuple[int, ...]:
+        return self.storage.shape[1:]
+
+    @property
+    @override
+    def dtype(self) -> np.dtype[np.floating[Any]]:
+        return self.storage.dtype
+
+    @property
+    def capacity(self) -> int:
+        """Total number of time steps that can be stored."""
+        return self.ts.shape[0]
+
+    @override
+    def add(
+        self,
+        t: float | np.floating[Any],
+        y: ArrayND[np.floating[Any]],
+    ) -> Self:
+        if np.shape(y) != self.shape:
+            raise ValueError(
+                "input shape does not match history: "
+                f"got {np.shape(y)} (expected {self.shape})"
+            )
+
+        if self.size == self.capacity:
+            self.ts[:-1] = self.ts[1:]
+            self.storage[:-1] = self.storage[1:]
+            k = self.size - 1
+        else:
+            k = self.size
+
+        self.ts[k] = t
+        self.storage[k] = y
 
         return replace(
-            result,
-            ts=result.ts,
-            storage=result.storage,
-            size=result.size + 1,
+            self,
+            ts=self.ts,
+            storage=self.storage,
+            size=min(self.size + 1, self.capacity),
         )
 
     @override
@@ -218,81 +443,6 @@ class InMemoryHistory(History):
         )
 
 
-def make_in_memory_history(
-    capacity: int,
-    shape: tuple[int, ...],
-    *,
-    dtype: DTypeLike | None = None,
-) -> InMemoryHistory:
-    """Create a new empty :class:`InMemoryHistory`.
-
-    :arg capacity: total capacity of the new history.
-    :arg shape: shape of the stored data.
-    :arg dtype: dtype of the stored data.
-    """
-    return InMemoryHistory(
-        size=0,
-        ts=np.empty(capacity, dtype=np.float64),
-        storage=np.empty((capacity, *shape), dtype=dtype),
-    )
-
-
-# }}}
-
-
-# {{{ LimitedMemoryHistory
-
-
-@dataclass(frozen=True, eq=False)
-class LimitedMemoryHistory(InMemoryHistory):
-    """An extension of :class:`InMemoryHistory` that does not grow."""
-
-    if __debug__:
-
-        def __post_init__(self) -> None:
-            super().__post_init__()
-            if self.ts.shape[0] == 0:
-                raise ValueError(f"capacity must be > 0: {self.ts.shape[0]}")
-
-    @property
-    @override
-    def should_grow(self) -> bool:
-        return False
-
-    @override
-    def grow(self) -> Self:
-        raise RuntimeError(f"{type(self).__name__!r} cannot grow")
-
-    @override
-    def add(
-        self,
-        t: float | np.floating[Any],
-        y: ArrayND[np.floating[Any]],
-    ) -> Self:
-        if np.shape(y) != self.shape:
-            raise ValueError(
-                "input shape does not match history: "
-                f"got {np.shape(y)} (expected {self.shape})"
-            )
-
-        if self.size == self.ts.shape[0]:
-            self.ts[:-1] = self.ts[1:]
-            self.storage[:-1] = self.storage[1:]
-            k = self.size - 1
-        else:
-            k = self.size
-
-        self.ts[k] = t
-        self.storage[k] = y
-
-        return replace(
-            self,
-            ts=self.ts,
-            storage=self.storage,
-            size=min(self.size + 1, self.ts.shape[0]),
-        )
-
-
 def make_limited_memory_history(
     capacity: int,
     shape: tuple[int, ...],
@@ -309,180 +459,6 @@ def make_limited_memory_history(
         size=0,
         ts=np.empty(capacity, dtype=np.float64),
         storage=np.empty((capacity, *shape), dtype=dtype),
-    )
-
-
-# }}}
-
-
-# {{{ ChunkedHistory
-
-
-def index_to_chunk(i: int, chunk_size: int) -> tuple[int, int]:
-    if i < chunk_size:
-        return 0, i
-
-    q, r = divmod(i - chunk_size, chunk_size - 1)
-    return q + 1, r + 1
-
-
-@dataclass(frozen=True, eq=False)
-class ChunkedHistory(History):
-    """A simple in-memory implementation of a chunked history.
-
-    Unlike :class:`InMemoryHistory`, this implementation supports multiple chunks.
-    In particular, when growing the memory space, we do not resize the existing
-    buffers, but allocate another chunk and add it to the list.
-
-    This offers no benefits compared to :class:`InMemoryHistory` and is mainly
-    used for testing.
-    """
-
-    size: int
-    """The current size of the history."""
-    ts: tuple[Array1D[np.floating[Any]], ...] = field(repr=False)
-    """A tuple of length ``nchunks`` of time step chunks of uniform size."""
-    storage: tuple[ArrayND[np.floating[Any]], ...] = field(repr=False)
-    """A tuple of length ``nchunks`` of stored value chunks of uniform size."""
-
-    if __debug__:
-
-        def __post_init__(self) -> None:
-            if len(self.ts) != len(self.storage):
-                raise ValueError(
-                    f"number of chunks does not match: got {len(self.storage)} "
-                    f"(expected {len(self.ts)})"
-                )
-
-            if not self.ts:
-                raise ValueError("history has no chunks")
-
-            chunk_size = self.ts[0].shape[0]
-            if chunk_size < 2:
-                raise ValueError(f"chunk size must be at least 2: {chunk_size}")
-
-            if any(ts.shape[0] != chunk_size for ts in self.ts[1:]):
-                raise ValueError(
-                    f"chunk size does not match: expected size '{chunk_size}'"
-                )
-
-            if any(storage.shape[0] != chunk_size for storage in self.storage):
-                raise ValueError(
-                    f"chunk size does not match: expected size '{chunk_size}'"
-                )
-
-            if self.size < 0 or self.size > self.capacity:
-                raise ValueError(
-                    "history size is invalid: "
-                    f"got capacity={self.capacity} and size={self.size}"
-                )
-
-    @property
-    @override
-    def shape(self) -> tuple[int, ...]:
-        return self.storage[0].shape[1:]
-
-    @property
-    @override
-    def dtype(self) -> np.dtype[np.floating[Any]]:
-        return self.storage[0].dtype
-
-    @property
-    def capacity(self) -> int:
-        chunk_size = self.chunk_size
-        return chunk_size + (len(self.ts) - 1) * (chunk_size - 1)
-
-    @property
-    def chunk_size(self) -> int:
-        return self.ts[0].shape[0]
-
-    def grow(self) -> Self:
-        ts = np.empty(self.chunk_size, dtype=self.ts[0].dtype)
-        storage = np.empty((self.chunk_size, *self.shape), dtype=self.dtype)
-        return replace(self, ts=(*self.ts, ts), storage=(*self.storage, storage))
-
-    @override
-    def add(
-        self,
-        t: float | np.floating[Any],
-        y: ArrayND[np.floating[Any]],
-    ) -> Self:
-        if np.shape(y) != self.shape:
-            raise ValueError(
-                "input shape does not match history: "
-                f"got {np.shape(y)} (expected {self.shape})"
-            )
-
-        k = self.size
-        chunk_size = self.chunk_size
-        i_chunk, i_offset = index_to_chunk(k, chunk_size)
-
-        result = self
-        while i_chunk >= len(result.ts):
-            result = result.grow()
-
-        if i_chunk > 0 and i_offset == 1:
-            # NOTE: first point in a chunk: we duplicate it so that downstreams
-            # don't need to know about multiple chunks
-            j_chunk, j_offset = index_to_chunk(k - 1, chunk_size)
-            result.ts[i_chunk][0] = result.ts[j_chunk][j_offset]
-            result.storage[i_chunk][0] = result.storage[j_chunk][j_offset]
-
-        result.ts[i_chunk][i_offset] = t
-        result.storage[i_chunk][i_offset] = y
-
-        return replace(result, size=k + 1)
-
-    @override
-    def intervals(
-        self,
-        start: int = 0,
-        stop: int | None = None,
-    ) -> Iterator[HistoryView]:
-        start = max(start, 0)
-        stop = self.size if stop is None else min(max(stop, 0), self.size)
-        if start >= stop:
-            return
-
-        chunk_size = self.chunk_size
-        first = True
-        for c, (ts, storage) in enumerate(zip(self.ts, self.storage, strict=True)):
-            L = c * (chunk_size - 1)
-
-            if c > 0 and stop <= L + 1:
-                break
-
-            R = min(L + chunk_size - 1, self.size - 1)
-
-            lo = max(start, L)
-            hi = min(stop - 1, R)
-            if lo > hi:
-                continue
-
-            # NOTE: chunks after the first repeat the previous chunk's last point
-            # (see `add`), so mark it as an overlap to avoid double counting.
-            yield HistoryView(
-                start=lo,
-                overlap=0 if first else 1,
-                ts=ts[lo - L : hi - L + 1],
-                storage=storage[lo - L : hi - L + 1],
-            )
-            first = False
-
-
-def make_chunked_history(
-    chunk_size: int,
-    shape: tuple[int, ...],
-    *,
-    dtype: DTypeLike | None = None,
-) -> ChunkedHistory:
-    if chunk_size < 2:
-        raise ValueError(f"chunk size must be at least 2: {chunk_size}")
-
-    return ChunkedHistory(
-        size=0,
-        ts=(np.empty(chunk_size, dtype=np.float64),),
-        storage=(np.empty((chunk_size, *shape), dtype=dtype),),
     )
 
 

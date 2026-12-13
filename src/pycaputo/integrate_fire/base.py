@@ -14,7 +14,7 @@ from scipy.special import gamma
 from pycaputo import Solution
 from pycaputo.derivatives import CaputoDerivative
 from pycaputo.fode.caputo import L1Cache, _quadrature_l1_weights, _truncation_error
-from pycaputo.history import make_in_memory_history
+from pycaputo.history import make_chunked_history
 from pycaputo.stepping import (
     AdvanceResult,
     FractionalDifferentialEquationMethod,
@@ -206,7 +206,7 @@ def _make_integrator_state_integrate_fire[F: IntegrateFireModel](
 
     if history is None:
         n = m.control.nsteps or 512
-        history = make_in_memory_history(n, y0.shape, dtype=y0.dtype)
+        history = make_chunked_history(n, y0.shape, dtype=y0.dtype)
 
     if history.size != 0:
         raise ValueError(f"'history' must be empty: got size={history.size}")

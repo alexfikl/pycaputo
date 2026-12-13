@@ -256,7 +256,7 @@ def test_fode_caputo_system[D: FractionalOperator](
     """
 
     from pycaputo import fracevolve
-    from pycaputo.history import make_chunked_history, make_in_memory_history
+    from pycaputo.history import make_chunked_history
     from pycaputo.utils import BlockTimer, EOCRecorder
 
     eoc = EOCRecorder()
@@ -270,7 +270,7 @@ def test_fode_caputo_system[D: FractionalOperator](
         y0 = m.y0[0]
 
         if history_type == "full":
-            history = make_in_memory_history(n // 2, y0.shape, dtype=y0.dtype)
+            history = make_chunked_history(n // 2, y0.shape, dtype=y0.dtype)
         elif history_type == "chunked":
             history = make_chunked_history(16, y0.shape, dtype=y0.dtype)
         else:

@@ -97,20 +97,23 @@ def check_intervals(
 
 
 def test_history_growth() -> None:
-    from pycaputo.history import make_in_memory_history
+    from pycaputo.history import make_chunked_history
 
-    history = make_in_memory_history(32, (2,), dtype=np.float64)
+    history = make_chunked_history(32, (2,), dtype=np.float64)
 
     nsizes = 512
     sizes = np.empty(nsizes, dtype=np.int64)
-    sizes[0] = 1
+    sizes[0] = history.capacity
 
     for i in range(nsizes - 1):
-        if i == history.ts.shape[0]:
+        if i >= history.capacity:
             history = history.grow()
 
-        sizes[i + 1] = history.ts.shape[0]
-        assert history.ts.shape[0] > i
+        sizes[i + 1] = history.capacity
+        assert history.capacity > i
+
+    # the capacity grows geometrically with the number of chunks
+    assert history.nchunks > 1
 
     if not ENABLE_VISUAL:
         return
@@ -132,35 +135,38 @@ def test_history_growth() -> None:
 
 
 def test_history_append() -> None:
-    from pycaputo.history import make_in_memory_history
+    from pycaputo.history import make_chunked_history
 
     n = 32
-    history = make_in_memory_history(16, (2,), dtype=np.float64)
+    history = make_chunked_history(16, (2,), dtype=np.float64)
     assert not history
 
     dt = 0.1
     rng = np.random.default_rng(seed=42)
 
+    ts = np.empty(n, dtype=np.float64)
+    ys = np.empty((n, 2), dtype=np.float64)
     for i in range(n):
-        t = i * dt
-        y = rng.random(size=2)
-        history = history.add(t, y)
+        ts[i] = i * dt
+        ys[i] = rng.random(size=2)
+
+        history = history.add(ts[i], ys[i])
 
         assert history
         assert len(history) == i + 1
 
-    for i in range(5):
-        assert history.ts[i] == i * dt
+    assert len(history) == n
+    check_intervals(history, ts, ys)
 
 
 # }}}
 
 
-# {{{ test_history_in_memory_intervals
+# {{{ test_history_intervals
 
 
-def test_history_in_memory_intervals() -> None:
-    from pycaputo.history import make_in_memory_history
+def test_history_intervals() -> None:
+    from pycaputo.history import make_chunked_history
 
     rng = np.random.default_rng(42)
 
@@ -168,16 +174,27 @@ def test_history_in_memory_intervals() -> None:
     ts, ys = make_history_data(n, (2,), rng=rng)
 
     # start small on purpose, so the history grows while filling
-    history = make_in_memory_history(4, ys.shape[1:], dtype=ys.dtype)
+    history = make_chunked_history(4, ys.shape[1:], dtype=ys.dtype)
     history = fill_history(history, ts, ys)
 
     assert len(history) == n
     assert history.shape == ys.shape[1:]
     assert history.dtype == ys.dtype
+    assert history.capacity >= n
 
     check_intervals(history, ts, ys)
     for start, stop in [(1, n - 1), (7, 12), (n - 2, n)]:
         check_intervals(history, ts, ys, start, stop)
+
+    # a preallocated history does not grow while filling
+    history = make_chunked_history(4, ys.shape[1:], capacity=n, dtype=ys.dtype)
+    nchunks = history.nchunks
+
+    history = fill_history(history, ts, ys)
+
+    assert history.nchunks == nchunks
+    assert len(history) == n
+    check_intervals(history, ts, ys)
 
 
 # }}}
@@ -199,17 +216,13 @@ def test_history_limited_memory() -> None:
     history = fill_history(history, ts, ys)
 
     assert len(history) == capacity
-    assert history.ts.shape[0] == capacity
-    assert not history.should_grow
+    assert history.capacity == capacity
     assert np.array_equal(history.ts, ts[-capacity:])
     assert np.array_equal(history.storage, ys[-capacity:])
 
     check_intervals(history, ts[-capacity:], ys[-capacity:])
     check_intervals(history, ts[-capacity:], ys[-capacity:], 2, capacity)
     assert [view.start for view in history.intervals()] == [0]
-
-    with pytest.raises(RuntimeError):
-        history.grow()
 
 
 # }}}
@@ -250,11 +263,66 @@ def test_history_chunked(chunk_size: int) -> None:
         assert views[0].overlap == 0
         assert all(view.overlap == 1 for view in views[1:])
 
-    # each chunk after the first repeats the previous chunk's last point
-    for c in range(1, len(history.ts)):
+    # each chunk after the first repeats the previous chunk's last point; the
+    # history can over-allocate, so only check chunks that are fully contained
+    # in the stored data
+    c = 1
+    while c * (chunk_size - 1) < n - 1:
         i = c * (chunk_size - 1)
         assert history.ts[c][0] == ts[i]
         assert np.array_equal(history.storage[c][0], ys[i])
+        c += 1
+
+
+# }}}
+
+
+# {{{ test_history_growable
+
+
+def test_history_growable() -> None:
+    from pycaputo.history import make_chunked_history
+
+    rng = np.random.default_rng(42)
+
+    n = 20
+    ts, ys = make_history_data(n, (2,), rng=rng)
+    shape = ys.shape[1:]
+
+    # growing allocates more than one chunk at a time
+    history = make_chunked_history(4, shape, dtype=ys.dtype)
+    assert history.growable
+    assert history.nchunks == 1
+
+    grown = history.grow()
+    assert grown.nchunks > history.nchunks
+    assert grown.capacity > history.capacity
+
+    grown = fill_history(grown, ts, ys)
+    assert len(grown) == n
+    check_intervals(grown, ts, ys)
+
+    # non-growable histories raise once they are full
+    history = make_chunked_history(4, shape, dtype=ys.dtype, growable=False)
+    assert not history.growable
+
+    with pytest.raises(RuntimeError):
+        history.grow()
+
+    history = fill_history(history, ts[:4], ys[:4])
+    assert len(history) == history.capacity
+
+    with pytest.raises(RuntimeError):
+        history.add(ts[4], ys[4])
+
+    # but can be preallocated to the required size
+    history = make_chunked_history(4, shape, capacity=n, dtype=ys.dtype, growable=False)
+    nchunks = history.nchunks
+
+    history = fill_history(history, ts, ys)
+    assert history.nchunks == nchunks
+    assert len(history) == n
+    check_intervals(history, ts, ys)
 
 
 # }}}
@@ -288,14 +356,14 @@ def _check_fixed_controller_evolution(
         implicit_solve=None,
     )
 
-    from pycaputo.history import make_in_memory_history
+    from pycaputo.history import make_chunked_history
     from pycaputo.stepping import make_integrator_state, perform_step
 
     n = 0
     t = c.tstart
     dtmax = dt = dtinit
 
-    history = make_in_memory_history(
+    history = make_chunked_history(
         int((c.tfinal - c.tstart) / dt), yprev.shape, dtype=yprev.dtype
     )
     integrator = make_integrator_state(m, history, dtinit=dt)
