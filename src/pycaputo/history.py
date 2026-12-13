@@ -138,6 +138,22 @@ def chunk_size_for_nchunks(capacity: int, nchunks: int) -> int:
     return max(2, 1 + -(-(capacity - 1) // nchunks))
 
 
+def chunk_size_from_bytes(
+    shape: tuple[int, ...],
+    *,
+    dtype: DTypeLike | None = None,
+    chunk_bytes: int = DEFAULT_CHUNK_BYTES,
+) -> int:
+    """Number of time steps that fit in about *chunk_bytes* of storage."""
+    itemsize = np.dtype(np.float64 if dtype is None else dtype).itemsize
+    # ts (float64) + storage (dtype) size
+    entry_size = (
+        np.dtype(np.float64).itemsize + int(np.prod(shape, dtype=np.int64)) * itemsize
+    )
+
+    return max(chunk_bytes // entry_size, MIN_CHUNK_SIZE)
+
+
 def default_chunk_size(
     capacity: int,
     shape: tuple[int, ...],
@@ -146,12 +162,7 @@ def default_chunk_size(
     chunk_bytes: int = DEFAULT_CHUNK_BYTES,
 ) -> int:
     """Estimate the chunk size given the state size and the required capacity."""
-    itemsize = np.dtype(dtype).itemsize  # ty: ignore[no-matching-overload]
-    # ts (float64) + storage (dtype) size
-    entry_size = (
-        np.dtype(np.float64).itemsize + int(np.prod(shape, dtype=np.int64)) * itemsize
-    )
-    chunk_size = max(chunk_bytes // entry_size, MIN_CHUNK_SIZE)
+    chunk_size = chunk_size_from_bytes(shape, dtype=dtype, chunk_bytes=chunk_bytes)
 
     return min(chunk_size, max(capacity, 2))
 
