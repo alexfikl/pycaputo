@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import logging
 import pathlib
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 import pytest
@@ -16,7 +16,7 @@ from pycaputo.grid import relative_norm
 from pycaputo.utils import get_environ_bool, set_recommended_matplotlib
 
 if TYPE_CHECKING:
-    from pycaputo.typing import Array
+    from pycaputo.typing import Array1D
 
 TEST_FILENAME = pathlib.Path(__file__)
 TEST_DIRECTORY = TEST_FILENAME.parent
@@ -29,16 +29,20 @@ if ENABLE_VISUAL:
 # {{{ test_grunwald_letnikov
 
 
-def f_test(x: Array, *, mu: float = 3.5) -> Array:
+def f_test(
+    x: Array1D[np.floating[Any]], *, mu: float = 3.5
+) -> Array1D[np.floating[Any]]:
     return np.array(np.cos(mu * x))
 
 
-def df_test(x: Array, *, alpha: float, mu: float = 3.5) -> Array:
+def df_test(
+    x: Array1D[np.floating[Any]], *, alpha: float, mu: float = 3.5
+) -> Array1D[np.floating[Any]]:
     from pycaputo.derivatives import GrunwaldLetnikovDerivative, Side
     from pycaputo.special import cos_derivative
 
     d = GrunwaldLetnikovDerivative(alpha=alpha, side=Side.Left)
-    return cos_derivative(d, x, t0=x[0], omega=mu)
+    return cos_derivative(d, x, t0=float(x[0]), omega=mu)
 
 
 @pytest.mark.parametrize(

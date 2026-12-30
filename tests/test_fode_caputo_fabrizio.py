@@ -17,7 +17,7 @@ from pycaputo.fode import caputo_fabrizio
 from pycaputo.utils import get_environ_bool, set_recommended_matplotlib
 
 if TYPE_CHECKING:
-    from pycaputo.typing import Array
+    from pycaputo.typing import Array1D
 
 TEST_FILENAME = pathlib.Path(__file__)
 TEST_DIRECTORY = TEST_FILENAME.parent
@@ -31,11 +31,13 @@ if ENABLE_VISUAL:
 # {{{ solutions
 
 
-def func(t: float) -> Array:
+def func(t: float) -> Array1D[np.floating[Any]]:
     return np.array([np.sin(t)])
 
 
-def func_derivative(t: float, *, alpha: float, t0: float = 0.0) -> Array:
+def func_derivative(
+    t: float, *, alpha: float, t0: float = 0.0
+) -> Array1D[np.floating[Any]]:
     return np.array([
         (
             alpha * np.cos(t)
@@ -49,13 +51,13 @@ def func_derivative(t: float, *, alpha: float, t0: float = 0.0) -> Array:
 
 def func_source(
     t: float,
-    y: Array,
+    y: Array1D[np.floating[Any]],
     *,
     alpha: float,
     t0: float = 0.0,
     beta: float = 2.0,
     c: float = 0.0,
-) -> Array:
+) -> Array1D[np.floating[Any]]:
     y_ref = func(t)
     dy_ref = func_derivative(t, alpha=alpha, t0=t0)
 

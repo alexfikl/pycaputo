@@ -6,7 +6,7 @@ from __future__ import annotations
 import logging
 import math
 import pathlib
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 import numpy.linalg as la
@@ -17,7 +17,7 @@ from pycaputo.quadrature import quad, riemann_liouville, variable_riemann_liouvi
 from pycaputo.utils import get_environ_bool, set_recommended_matplotlib
 
 if TYPE_CHECKING:
-    from pycaputo.typing import Array, ScalarFunction
+    from pycaputo.typing import Array1D, ScalarFunction
 
 TEST_FILENAME = pathlib.Path(__file__)
 TEST_DIRECTORY = TEST_FILENAME.parent
@@ -31,7 +31,9 @@ if ENABLE_VISUAL:
 # {{{ test_riemann_liouville_quad
 
 
-def f_test(x: Array, d: int = 0, *, mu: float = 3.5) -> Array:
+def f_test(
+    x: Array1D[np.floating[Any]], d: int = 0, *, mu: float = 3.5
+) -> Array1D[np.floating[Any]]:
     if d == 0:
         return (0.5 - x) ** mu
     elif d == 1:
@@ -40,7 +42,9 @@ def f_test(x: Array, d: int = 0, *, mu: float = 3.5) -> Array:
         raise NotImplementedError
 
 
-def qf_test(x: Array, *, alpha: float, mu: float = 3.5) -> Array:
+def qf_test(
+    x: Array1D[np.floating[Any]], *, alpha: float, mu: float = 3.5
+) -> Array1D[np.floating[Any]]:
     from scipy.special import gamma, hyp2f1
 
     return np.array(
@@ -404,7 +408,7 @@ def make_variable_riemann_liouville_f(
     import mpmath
     from scipy.special import jv
 
-    def f_vo(x: Array) -> Array:
+    def f_vo(x: Array1D[np.floating[Any]]) -> Array1D[np.floating[Any]]:
         # NOTE: using the Bessel function of the first-kind
         return np.array(jv(0, 2.0 * np.sqrt(a * x)))
 
@@ -418,7 +422,7 @@ def make_variable_riemann_liouville_f(
     def qf_vo_laplace_transform(s: mpmath.mpf) -> mpmath.mpf:  # ty: ignore[invalid-type-form]
         return psi_laplace_transform(s) * f_vo_laplace_transform(s)
 
-    def qf_vo(x: Array) -> Array:
+    def qf_vo(x: Array1D[np.floating[Any]]) -> Array1D[np.floating[Any]]:
         qf = np.empty_like(x)
         for i in range(1, x.size):
             qf[i] = mpmath.invertlaplace(qf_vo_laplace_transform, x[i], method="talbot")

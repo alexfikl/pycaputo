@@ -3,19 +3,19 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, NamedTuple
+from typing import TYPE_CHECKING, Any, NamedTuple
 
 import numpy as np
 
 if TYPE_CHECKING:
-    from pycaputo.typing import Array
+    from pycaputo.typing import Array1D
 
 
 class Reference(NamedTuple):
     alpha: float
     beta: float
-    z: Array
-    result: Array
+    z: Array1D[np.floating[Any]]
+    result: Array1D[np.floating[Any]]
 
 
 MATHEMATICA_SINE_RESULTS = [

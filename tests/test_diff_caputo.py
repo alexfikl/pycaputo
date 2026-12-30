@@ -6,7 +6,7 @@ from __future__ import annotations
 import logging
 import pathlib
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 import numpy.linalg as la
@@ -18,7 +18,7 @@ from pycaputo.utils import get_environ_bool, set_recommended_matplotlib
 
 if TYPE_CHECKING:
     from pycaputo.grid import Points
-    from pycaputo.typing import Array, ScalarFunction
+    from pycaputo.typing import Array1D, ScalarFunction
 
 TEST_FILENAME = pathlib.Path(__file__)
 TEST_DIRECTORY = TEST_FILENAME.parent
@@ -31,7 +31,9 @@ if ENABLE_VISUAL:
 # {{{ utils
 
 
-def f_test(x: Array, d: int = 0, *, mu: float = 3.5) -> Array:
+def f_test(
+    x: Array1D[np.floating[Any]], d: int = 0, *, mu: float = 3.5
+) -> Array1D[np.floating[Any]]:
     if d == 0:
         return (0.5 - x) ** mu
     elif d == 1:
@@ -42,7 +44,9 @@ def f_test(x: Array, d: int = 0, *, mu: float = 3.5) -> Array:
         raise NotImplementedError
 
 
-def df_test(x: Array, *, alpha: float, mu: float = 3.5) -> Array:
+def df_test(
+    x: Array1D[np.floating[Any]], *, alpha: float, mu: float = 3.5
+) -> Array1D[np.floating[Any]]:
     from scipy.special import gamma, hyp2f1
 
     if 0 < alpha < 1:
@@ -424,7 +428,9 @@ class DifferIntCaputoL1(caputo.CaputoMethod):
 
 
 @diff.register(DifferIntCaputoL1)
-def _diff_differint_l1(m: DifferIntCaputoL1, f: ScalarFunction, p: Points) -> Array:
+def _diff_differint_l1(
+    m: DifferIntCaputoL1, f: ScalarFunction, p: Points
+) -> Array1D[np.floating[Any]]:
     from differint.differint import CaputoL1point
 
     df = np.empty_like(p.x)
@@ -448,7 +454,9 @@ class DifferIntCaputoL2(caputo.CaputoMethod):
 
 
 @diff.register(DifferIntCaputoL2)
-def _diff_differint_l2(m: DifferIntCaputoL2, f: ScalarFunction, p: Points) -> Array:
+def _diff_differint_l2(
+    m: DifferIntCaputoL2, f: ScalarFunction, p: Points
+) -> Array1D[np.floating[Any]]:
     from differint.differint import CaputoL2point
 
     df = np.empty_like(p.x)
@@ -472,7 +480,9 @@ class DifferIntCaputoL2C(caputo.CaputoMethod):
 
 
 @diff.register(DifferIntCaputoL2C)
-def _diff_differint_l2c(m: DifferIntCaputoL2C, f: ScalarFunction, p: Points) -> Array:
+def _diff_differint_l2c(
+    m: DifferIntCaputoL2C, f: ScalarFunction, p: Points
+) -> Array1D[np.floating[Any]]:
     from differint.differint import CaputoL2Cpoint
 
     df = np.zeros_like(p.x)

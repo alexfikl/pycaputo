@@ -3,7 +3,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 import pytest
@@ -14,14 +14,16 @@ from pycaputo.grid import relative_norm
 if TYPE_CHECKING:
     from pytest_benchmark.fixture import BenchmarkFixture
 
-    from pycaputo.typing import Array
+    from pycaputo.typing import Array1D
 
 
-def func(x: Array, *, alpha: float) -> Array:
+def func(x: Array1D[np.floating[Any]], *, alpha: float) -> Array1D[np.floating[Any]]:
     return np.array(x**8 - 3 * x ** (4 + alpha / 2) + 9 / 4 * x**alpha)
 
 
-def func_der_ref(x: Array, *, alpha: float) -> Array:
+def func_der_ref(
+    x: Array1D[np.floating[Any]], *, alpha: float
+) -> Array1D[np.floating[Any]]:
     from math import gamma
 
     return np.array(

@@ -21,7 +21,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
     from pycaputo.stepping import FractionalDifferentialEquationMethod
-    from pycaputo.typing import Array, Float, StateFunction
+    from pycaputo.typing import Array1D, Array2D, Float, StateFunction
 
 TEST_FILENAME = pathlib.Path(__file__)
 TEST_DIRECTORY = TEST_FILENAME.parent
@@ -34,11 +34,13 @@ if ENABLE_VISUAL:
 # {{{ solution: Section 3.3.1, Example 2 [Li2015]
 
 
-def li2015_solution(t: Float) -> Array:
+def li2015_solution(t: Float) -> Array1D[np.floating[Any]]:
     return np.array([t**5 - 3 * t**4 + 2 * t**3])
 
 
-def li2015_source(t: Float, y: Array, *, alpha: float) -> Array:
+def li2015_source(
+    t: Float, y: Array1D[np.floating[Any]], *, alpha: float
+) -> Array1D[np.floating[Any]]:
     from math import gamma
 
     f = (
@@ -51,7 +53,9 @@ def li2015_source(t: Float, y: Array, *, alpha: float) -> Array:
     return np.array([-(y[0] ** 2) + f], dtype=y.dtype)
 
 
-def li2015_source_jac(t: Float, y: Array, *, alpha: float) -> Array:
+def li2015_source_jac(
+    t: Float, y: Array1D[np.floating[Any]], *, alpha: float
+) -> Array2D[np.floating[Any]]:
     return np.array([[-2.0 * y[0]]], dtype=y.dtype)
 
 
@@ -61,18 +65,22 @@ def li2015_source_jac(t: Float, y: Array, *, alpha: float) -> Array:
 # {{{ solution: Equation 27 from [Garrappa2009]
 
 
-def garrappa2009_solution(t: Float) -> Array:
+def garrappa2009_solution(t: Float) -> Array1D[np.floating[Any]]:
     return np.array([t**2])
 
 
-def garrappa2009_source(t: Float, y: Array, *, alpha: float) -> Array:
+def garrappa2009_source(
+    t: Float, y: Array1D[np.floating[Any]], *, alpha: float
+) -> Array1D[np.floating[Any]]:
     from math import gamma
 
     return np.array(t**2 - y + 2 * t ** (2 - alpha) / gamma(3 - alpha))
 
 
-def garrappa2009_source_jac(t: Float, y: Array, *, alpha: float) -> Array:
-    return -np.ones_like(y)
+def garrappa2009_source_jac(
+    t: Float, y: Array1D[np.floating[Any]], *, alpha: float
+) -> Array2D[np.floating[Any]]:
+    return -np.eye(y.size, dtype=y.dtype)
 
 
 # }}}
@@ -92,17 +100,23 @@ def fode_factory[D: FractionalOperator](
     y0 = np.concatenate([garrappa2009_solution(0.0) for _ in range(nterms)])
     tspan = (0.0, 1.0)
 
-    def source(t: Float, y: Array, *, alpha: tuple[float, ...]) -> Array:
+    def source(
+        t: Float, y: Array1D[np.floating[Any]], *, alpha: tuple[float, ...]
+    ) -> Array1D[np.floating[Any]]:
         r = np.stack([
-            garrappa2009_source(t, y[i], alpha=alpha[i]) for i in range(nterms)
+            garrappa2009_source(t, y[i], alpha=alpha[i])  # ty: ignore[invalid-argument-type]
+            for i in range(nterms)
         ])
-        return r if r.size == 1 else r.squeeze()
+        return r if r.size == 1 else r.squeeze()  # ty: ignore[invalid-explicit-return]
 
-    def source_jac(t: Float, y: Array, *, alpha: tuple[float, ...]) -> Array:
+    def source_jac(
+        t: Float, y: Array1D[np.floating[Any]], *, alpha: tuple[float, ...]
+    ) -> Array2D[np.floating[Any]]:
         r = np.stack([
-            garrappa2009_source_jac(t, y[i], alpha=alpha[i]) for i in range(nterms)
+            garrappa2009_source_jac(t, y[i], alpha=alpha[i])  # ty: ignore[invalid-argument-type]
+            for i in range(nterms)
         ])
-        return r if r.size == 1 else np.diag(r)
+        return r if r.size == 1 else np.diag(r)  # ty: ignore[invalid-explicit-return]
 
     def wrapper(
         alpha: float | tuple[float, ...], n: int
@@ -303,17 +317,21 @@ def test_fode_caputo_system[D: FractionalOperator](
 # {{{ test_caputo_l1_convergence
 
 
-def singular_solution(t: Float, *, alpha: float) -> Array:
+def singular_solution(t: Float, *, alpha: float) -> Array1D[np.floating[Any]]:
     return np.array([t**alpha])
 
 
-def singular_source(t: Float, y: Array, *, alpha: float) -> Array:
+def singular_source(
+    t: Float, y: Array1D[np.floating[Any]], *, alpha: float
+) -> Array1D[np.floating[Any]]:
     from math import gamma
 
     return np.array([gamma(1 + alpha)])
 
 
-def singular_source_jac(t: Float, y: Array, *, alpha: float) -> Array:
+def singular_source_jac(
+    t: Float, y: Array1D[np.floating[Any]], *, alpha: float
+) -> Array2D[np.floating[Any]]:
     return np.zeros((y.size, y.size), dtype=y.dtype)
 
 

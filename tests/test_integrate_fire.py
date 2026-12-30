@@ -6,7 +6,7 @@ from __future__ import annotations
 import logging
 import pathlib
 from functools import partial
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 import numpy.linalg as la
@@ -15,7 +15,7 @@ import pytest
 from pycaputo.utils import get_environ_bool, set_recommended_matplotlib
 
 if TYPE_CHECKING:
-    from pycaputo.typing import Array
+    from pycaputo.typing import Array1D
 
 TEST_FILENAME = pathlib.Path(__file__)
 TEST_DIRECTORY = TEST_FILENAME.parent
@@ -36,7 +36,7 @@ def test_ad_ex_parameters() -> None:
 
     from pycaputo.integrate_fire.ad_ex import AD_EX_PARAMS, AdEx, AdExDim
 
-    def ad_ex_func(p: AdEx, y: Array) -> Array:
+    def ad_ex_func(p: AdEx, y: Array1D[np.floating[Any]]) -> Array1D[np.floating[Any]]:
         V, w = y
 
         return np.array([
@@ -44,7 +44,9 @@ def test_ad_ex_parameters() -> None:
             (p.a * (V - p.e_leak) - w) / p.tau_w,
         ])
 
-    def ad_ex_dim_func(p: AdExDim, y: Array) -> Array:
+    def ad_ex_dim_func(
+        p: AdExDim, y: Array1D[np.floating[Any]]
+    ) -> Array1D[np.floating[Any]]:
         V, w = y
 
         return np.array([
@@ -198,13 +200,18 @@ def test_ad_ex_lambert_limits() -> None:
     tn = 0.0
     dt = 1.0e1
 
-    def ad_ex_coeff(t: float, tprev: float) -> Array:
+    def ad_ex_coeff(t: float, tprev: float) -> Array1D[np.floating[Any]]:
         return np.array([
             gamma(2 - alpha[0]) * (t - tprev) ** alpha[0],
             gamma(2 - alpha[1]) * (t - tprev) ** alpha[1],
         ])
 
-    def func(ad_ex: AdExModel, tspike: float, yprev: Array, r: Array) -> float:
+    def func(
+        ad_ex: AdExModel,
+        tspike: float,
+        yprev: Array1D[np.floating[Any]],
+        r: Array1D[np.floating[Any]],
+    ) -> float:
         d0, d1, d2, *_ = _evaluate_lambert_coefficients_time(
             ad_ex, tspike, tn, yprev, r
         )
@@ -302,7 +309,7 @@ def test_ad_ex_solve() -> None:
             ])
 
             y = solve(t, y0, h, r)
-            error: Array = y - h * ad_ex.source(t, y) - r
+            error = y - h * ad_ex.source(t, y) - r
             e_imag = np.linalg.norm(error.imag)
             e_real = np.linalg.norm(error.real)
 

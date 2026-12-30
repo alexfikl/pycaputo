@@ -6,7 +6,7 @@ from __future__ import annotations
 import logging
 import pathlib
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 import pytest
@@ -18,7 +18,7 @@ from pycaputo.utils import (
 )
 
 if TYPE_CHECKING:
-    from pycaputo.typing import Array, ScalarFunction
+    from pycaputo.typing import Array1D, ScalarFunction
 
 TEST_FILENAME = pathlib.Path(__file__)
 TEST_DIRECTORY = TEST_FILENAME.parent
@@ -78,15 +78,15 @@ def test_lipschitz_uniform_sample() -> None:
 # {{{ test_estimate_lischitz_constant
 
 
-def f_wood_1(x: Array) -> Array:
+def f_wood_1(x: Array1D[np.floating[Any]]) -> Array1D[np.floating[Any]]:
     return np.array(x - x**3 / 3)
 
 
-def f_wood_2(x: Array) -> Array:
+def f_wood_2(x: Array1D[np.floating[Any]]) -> Array1D[np.floating[Any]]:
     return np.array(np.sin(x) + np.sin(2 * x / 3))
 
 
-def f_wood_3(x: Array) -> Array:
+def f_wood_3(x: Array1D[np.floating[Any]]) -> Array1D[np.floating[Any]]:
     return -np.array(sum(np.sin((i + 1) * x + i) for i in range(1, 6)))
 
 

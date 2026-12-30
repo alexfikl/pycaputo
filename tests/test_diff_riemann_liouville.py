@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import logging
 import pathlib
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 import pytest
@@ -15,7 +15,7 @@ from pycaputo.grid import relative_norm
 from pycaputo.utils import get_environ_bool, set_recommended_matplotlib
 
 if TYPE_CHECKING:
-    from pycaputo.typing import Array
+    from pycaputo.typing import Array1D
 
 TEST_FILENAME = pathlib.Path(__file__)
 TEST_DIRECTORY = TEST_FILENAME.parent
@@ -28,11 +28,15 @@ if ENABLE_VISUAL:
 # {{{ test_riemann_liouville_lmethods
 
 
-def f_test(x: Array, *, mu: float = 3.5) -> Array:
+def f_test(
+    x: Array1D[np.floating[Any]], *, mu: float = 3.5
+) -> Array1D[np.floating[Any]]:
     return (0.5 - x) ** mu
 
 
-def df_test(x: Array, *, alpha: float, mu: float = 3.5) -> Array:
+def df_test(
+    x: Array1D[np.floating[Any]], *, alpha: float, mu: float = 3.5
+) -> Array1D[np.floating[Any]]:
     from scipy.special import gamma, hyp2f1
 
     if 0 < alpha < 1:
