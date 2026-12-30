@@ -100,8 +100,6 @@ type ScalarLike = Scalar | Array0D[np.number[Any]]
 # NOTE: these are very deprecated and should not be used
 type Array = ArrayND[np.floating[Any]]
 """Array type alias for a floating point :class:`numpy.ndarray`."""
-type IntegerArray = ArrayND[np.integer[Any]]
-"""Array type alias for an integer :class:`numpy.ndarray`."""
 
 # }}}
 

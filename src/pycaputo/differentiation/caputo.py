@@ -7,7 +7,7 @@ import logging
 import math
 from abc import abstractmethod
 from dataclasses import dataclass
-from typing import override
+from typing import Any, override
 
 import numpy as np
 from array_api_compat import array_namespace
@@ -16,9 +16,9 @@ from pycaputo.derivatives import CaputoDerivative, Side
 from pycaputo.grid import MidPoints, Points, UniformPoints, make_midpoints_from
 from pycaputo.typing import (
     Array,
+    Array1D,
     ArrayOrScalarFunction,
     DifferentiableScalarFunction,
-    IntegerArray,
     Scalar,
     is_scalar_function,
 )
@@ -411,7 +411,9 @@ class L2C(CaputoMethod):
                 )
 
 
-def _weights_l2(alpha: float, i: int | Array, k: int | IntegerArray) -> Array:
+def _weights_l2(
+    alpha: float, i: int | Array, k: int | Array1D[np.integer[Any]]
+) -> Array:
     return np.array((i - k) ** (2 - alpha) - (i - k - 1) ** (2 - alpha))
 
 
