@@ -2,18 +2,18 @@
 #    uv pip compile --universal --python-version 3.12 -o requirements.txt pyproject.toml
 array-api-compat==1.16.0
     # via pycaputo (pyproject.toml)
-markdown-it-py==4.3.0
+markdown-it-py==4.4.0
     # via rich
 mdurl==0.1.2
     # via markdown-it-py
-numpy==2.5.5
+numpy==2.6.0
     # via
     #   pycaputo (pyproject.toml)
     #   pymittagleffler
     #   scipy
-pygments==2.21.0
+pygments==2.21.1
     # via rich
-pymittagleffler==0.3.0
+pymittagleffler==0.4.2
     # via pycaputo (pyproject.toml)
 rich==15.0.0
     # via pycaputo (pyproject.toml)
