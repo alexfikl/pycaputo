@@ -19,7 +19,7 @@ matrices can be constructed.
 from __future__ import annotations
 
 import logging
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
@@ -29,7 +29,7 @@ from pycaputo.grid import make_uniform_points
 from pycaputo.utils import set_up_logging
 
 if TYPE_CHECKING:
-    from pycaputo.typing import Array
+    from pycaputo.typing import Array2D
 
 set_up_logging()
 log = logging.getLogger(__name__)
@@ -38,7 +38,9 @@ log = logging.getLogger(__name__)
 # {{{ matrix
 
 
-def get_l1_matrix(alpha: float, *, n: int, a: float, b: float) -> Array:
+def get_l1_matrix(
+    alpha: float, *, n: int, a: float, b: float
+) -> Array2D[np.floating[Any]]:
     W = np.zeros((n, n))
 
     meth = L1(alpha=alpha)

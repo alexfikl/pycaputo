@@ -14,6 +14,7 @@ import numpy as np
 from pycaputo.derivatives import RiemannLiouvilleDerivative, Side
 from pycaputo.typing import (
     Array1D,
+    Array2D,
     ArrayOrScalarFunction,
     DifferentiableScalarFunction,
     ScalarFunction,
@@ -666,7 +667,7 @@ def _diffusive_gamma_solve_ivp(
     ) -> Array1D[np.floating[Any]]:
         return np.array(omega_a * f(t) + omega_b * phi)
 
-    def fun_jac(t: float, phi: Array1D[np.floating[Any]]) -> Array1D[np.floating[Any]]:
+    def fun_jac(t: float, phi: Array1D[np.floating[Any]]) -> Array2D[np.floating[Any]]:
         return omega_jac
 
     phi0 = np.zeros_like(omega)

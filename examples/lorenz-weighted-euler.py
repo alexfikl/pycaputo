@@ -5,14 +5,14 @@ from __future__ import annotations
 
 import logging
 from functools import partial
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
 from pycaputo.utils import set_up_logging
 
 if TYPE_CHECKING:
-    from pycaputo.typing import Array
+    from pycaputo.typing import Array1D, Array2D
 
 set_up_logging()
 log = logging.getLogger(__name__)
@@ -20,7 +20,9 @@ log = logging.getLogger(__name__)
 # {{{ Lorenz
 
 
-def lorenz(t: float, y: Array, *, sigma: float, rho: float, beta: float) -> Array:
+def lorenz(
+    t: float, y: Array1D[np.floating[Any]], *, sigma: float, rho: float, beta: float
+) -> Array1D[np.floating[Any]]:
     return np.array([
         sigma * (y[1] - y[0]),
         y[0] * (rho - y[2]) - y[1],
@@ -28,7 +30,9 @@ def lorenz(t: float, y: Array, *, sigma: float, rho: float, beta: float) -> Arra
     ])
 
 
-def lorenz_jac(t: float, y: Array, *, sigma: float, rho: float, beta: float) -> Array:
+def lorenz_jac(
+    t: float, y: Array1D[np.floating[Any]], *, sigma: float, rho: float, beta: float
+) -> Array2D[np.floating[Any]]:
     # J_{ij} = d f_i / d y_j
     return np.array([
         [-sigma, sigma, 0],

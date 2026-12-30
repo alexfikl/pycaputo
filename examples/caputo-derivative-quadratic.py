@@ -10,7 +10,7 @@ This uses a spectral method with Jacobi polynomials for the added accuracy.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
@@ -19,7 +19,7 @@ from pycaputo.differentiation.caputo import Jacobi
 from pycaputo.grid import make_jacobi_gauss_lobatto_points
 
 if TYPE_CHECKING:
-    from pycaputo.typing import Array
+    from pycaputo.typing import Array1D
 
 try:
     import matplotlib  # ruff:ignore[unused-import]
@@ -31,7 +31,7 @@ else:
     set_recommended_matplotlib()
 
 
-def f(x: Array) -> Array:
+def f(x: Array1D[np.floating[Any]]) -> Array1D[np.floating[Any]]:
     return x**2
 
 

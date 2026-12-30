@@ -27,14 +27,14 @@ we should expect the error to scale as
 from __future__ import annotations
 
 import logging
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
 from pycaputo.utils import set_up_logging
 
 if TYPE_CHECKING:
-    from pycaputo.typing import Array
+    from pycaputo.typing import Array1D
 
 set_up_logging()
 log = logging.getLogger(__name__)
@@ -43,11 +43,15 @@ log = logging.getLogger(__name__)
 # {{{ function
 
 
-def func_f(x: Array, *, beta: float = 2.0, x0: float = 0.0) -> Array:
+def func_f(
+    x: Array1D[np.floating[Any]], *, beta: float = 2.0, x0: float = 0.0
+) -> Array1D[np.floating[Any]]:
     return (x - x0) ** beta
 
 
-def func_df(x: Array, *, alpha: float, beta: float = 2.0, x0: float = 0.0) -> Array:
+def func_df(
+    x: Array1D[np.floating[Any]], *, alpha: float, beta: float = 2.0, x0: float = 0.0
+) -> Array1D[np.floating[Any]]:
     from math import gamma
 
     return gamma(1 + beta) / gamma(1 + beta + alpha) * (x - x0) ** (beta + alpha)

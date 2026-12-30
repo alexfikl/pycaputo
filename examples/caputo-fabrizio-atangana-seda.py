@@ -21,7 +21,7 @@ import logging
 import math
 import pathlib
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, override
+from typing import TYPE_CHECKING, Any, override
 
 import numpy as np
 
@@ -29,7 +29,7 @@ from pycaputo.derivatives import CaputoFabrizioOperator
 from pycaputo.utils import set_up_logging
 
 if TYPE_CHECKING:
-    from pycaputo.typing import Array
+    from pycaputo.typing import Array1D
 
 set_up_logging()
 log = logging.getLogger(__name__)
@@ -48,7 +48,7 @@ class D(CaputoFabrizioOperator):
         return 1.0 - self.alpha + self.alpha / math.gamma(self.alpha)
 
 
-def source(t: float, y: Array) -> Array:
+def source(t: float, y: Array1D[np.floating[Any]]) -> Array1D[np.floating[Any]]:
     # NOTE: the examples in [Atangana2021] have different signs than below. Using
     # the provided signs, the plots do not seem to match at all and it's unclear
     # where the error is exactly..

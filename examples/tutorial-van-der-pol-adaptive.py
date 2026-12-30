@@ -18,14 +18,14 @@ uses the implicit trapezoidal PI method.
 from __future__ import annotations
 
 import logging
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
 from pycaputo.utils import set_up_logging
 
 if TYPE_CHECKING:
-    from pycaputo.typing import Array
+    from pycaputo.typing import Array1D, Array2D
 
 set_up_logging()
 log = logging.getLogger(__name__)
@@ -34,11 +34,15 @@ log = logging.getLogger(__name__)
 
 
 # [tutorial-func-start]
-def van_der_pol(t: float, y: Array, *, mu: float = 4.0) -> Array:
+def van_der_pol(
+    t: float, y: Array1D[np.floating[Any]], *, mu: float = 4.0
+) -> Array1D[np.floating[Any]]:
     return np.array([y[1], mu * (1.0 - y[0] ** 2) * y[1] - y[0]])
 
 
-def van_der_pol_jac(t: float, y: Array, *, mu: float = 4.0) -> Array:
+def van_der_pol_jac(
+    t: float, y: Array1D[np.floating[Any]], *, mu: float = 4.0
+) -> Array2D[np.floating[Any]]:
     return np.array([
         [0.0, 1.0],
         [-mu * 2.0 * y[0] * y[1] - 1.0, mu * (1.0 - y[0] ** 2)],

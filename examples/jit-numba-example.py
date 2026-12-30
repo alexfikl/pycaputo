@@ -21,7 +21,7 @@ to wrap this into a more generic interface.
 from __future__ import annotations
 
 import math
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
@@ -32,7 +32,7 @@ from pycaputo.utils import timeit
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from pycaputo.typing import Array
+    from pycaputo.typing import Array1D
 
 try:
     import numba  # ty: ignore[import-not-found]
@@ -63,7 +63,9 @@ class NumbaL1:
 
 @jitclass([("x", numba.float64[:]), ("dx", numba.float64[:])])
 class NumbaPoints:
-    def __init__(self, x: Array, dx: Array) -> None:
+    def __init__(
+        self, x: Array1D[np.floating[Any]], dx: Array1D[np.floating[Any]]
+    ) -> None:
         self.x = x
         self.dx = dx
 
@@ -78,7 +80,9 @@ class NumbaPoints:
 
 
 @overload(caputo._caputo_piecewise_constant_integral)  # ty: ignore[dynamic-function-decorator-return]
-def _(x: Array, alpha: float) -> Callable[..., Array]:
+def _(
+    x: Array1D[np.floating[Any]], alpha: float
+) -> Callable[..., Array1D[np.floating[Any]]]:
     return caputo._caputo_piecewise_constant_integral
 
 
@@ -95,7 +99,12 @@ def _(x: Array, alpha: float) -> Callable[..., Array]:
 
 
 @numba.jit(nopython=True)  # ty: ignore[dynamic-function-decorator-return]
-def diff_numba(f: Array, x: Array, dx: Array, alpha: float) -> Array:
+def diff_numba(
+    f: Array1D[np.floating[Any]],
+    x: Array1D[np.floating[Any]],
+    dx: Array1D[np.floating[Any]],
+    alpha: float,
+) -> Array1D[np.floating[Any]]:
     df = np.empty_like(fx)
     df[0] = np.nan
 
@@ -122,7 +131,7 @@ def diff_numba(f: Array, x: Array, dx: Array, alpha: float) -> Array:
 # {{{ evaluate
 
 
-def f(x: Array) -> Array:
+def f(x: Array1D[np.floating[Any]]) -> Array1D[np.floating[Any]]:
     return (0.5 - x) ** 4
 
 

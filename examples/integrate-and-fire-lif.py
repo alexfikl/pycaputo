@@ -37,7 +37,7 @@ rng = np.random.default_rng()
 y0 = np.array([rng.uniform(model.param.v_reset, model.param.v_peak)])
 
 tspikes = model.param.constant_spike_times(tfinal, V0=y0[0])
-if tspikes:
+if tspikes.size == 1:
     log.info("tspike %.8e tstart %.8e, tfinal %.8e", tspikes[0], tstart, tfinal)
 else:
     log.info("tstart %.8e, tfinal %.8e", tstart, tfinal)

@@ -11,14 +11,14 @@ from __future__ import annotations
 
 import logging
 from functools import partial
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
 from pycaputo.utils import set_up_logging
 
 if TYPE_CHECKING:
-    from pycaputo.typing import Array
+    from pycaputo.typing import Array1D
 
 set_up_logging()
 log = logging.getLogger(__name__)
@@ -27,7 +27,9 @@ log = logging.getLogger(__name__)
 
 
 # [tutorial-func-start]
-def brusselator(t: float, y: Array, *, a: float, mu: float) -> Array:
+def brusselator(
+    t: float, y: Array1D[np.floating[Any]], *, a: float, mu: float
+) -> Array1D[np.floating[Any]]:
     return np.array([
         a - (mu + 1) * y[0] + y[0] ** 2 * y[1],
         mu * y[0] - y[0] ** 2 * y[1],

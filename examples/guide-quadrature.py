@@ -9,12 +9,12 @@ The definition is given by registering a new method using ``quad.register``.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, override
+from typing import TYPE_CHECKING, Any, override
 
 import numpy as np
 
 from pycaputo.derivatives import HadamardDerivative, Side
-from pycaputo.typing import Array, ArrayOrScalarFunction, is_scalar_function
+from pycaputo.typing import Array1D, ArrayOrScalarFunction, is_scalar_function
 
 if TYPE_CHECKING:
     from pycaputo.grid import Points
@@ -55,7 +55,7 @@ def _quad_hadamard(
     m: HadamardQuadratureMethod,
     f: ArrayOrScalarFunction,
     p: Points,
-) -> Array:
+) -> Array1D[np.floating[Any]]:
     fx = f(p.x) if is_scalar_function(f) else f
     # ... add an actual implementation here ...
     return np.zeros_like(fx)

@@ -21,21 +21,21 @@ It uses a spectral method based on Jacobi polynomials to compute the gradient.
 from __future__ import annotations
 
 import math
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
 if TYPE_CHECKING:
-    from pycaputo.typing import Array
+    from pycaputo.typing import Array1D, Array2D
 
 # {{{ evaluate
 
 
-def f(x: Array) -> Array:
-    return np.array(np.sum((0.5 - x) ** 4, axis=0))
+def f(x: Array1D[np.floating[Any]]) -> Array1D[np.floating[Any]]:
+    return np.array(np.sum((0.5 - x) ** 4, axis=0))  # ty: ignore[invalid-explicit-return]
 
 
-def df_i(x: Array, alpha: float) -> Array:
+def df_i(x: Array1D[np.floating[Any]], alpha: float) -> Array1D[np.floating[Any]]:
     return np.array(
         -0.5 * x ** (1 - alpha) / math.gamma(2 - alpha)
         + 3 * x ** (2 - alpha) / math.gamma(3 - alpha)
@@ -44,7 +44,7 @@ def df_i(x: Array, alpha: float) -> Array:
     )
 
 
-def df(x: Array, alpha: float) -> Array:
+def df(x: Array1D[np.floating[Any]], alpha: float) -> Array2D[np.floating[Any]]:
     return np.array(
         [df_i(x[i], alpha) for i in np.ndindex(x.shape)],
         dtype=x.dtype,

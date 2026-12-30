@@ -16,7 +16,7 @@ does.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 import scipy.stats as ss
@@ -25,10 +25,10 @@ from pycaputo.lipschitz import fit_reverse_weibull, uniform_sample_maximum_slope
 from pycaputo.utils import figure, set_recommended_matplotlib
 
 if TYPE_CHECKING:
-    from pycaputo.typing import Array
+    from pycaputo.typing import Array1D
 
 
-def f(x: Array) -> Array:
+def f(x: Array1D[np.floating[Any]]) -> Array1D[np.floating[Any]]:
     return np.array(x - x**3 / 3)
 
 

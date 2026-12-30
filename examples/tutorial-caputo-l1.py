@@ -11,14 +11,14 @@ from __future__ import annotations
 
 import logging
 import math
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
 from pycaputo.utils import set_up_logging
 
 if TYPE_CHECKING:
-    from pycaputo.typing import Array
+    from pycaputo.typing import Array1D
 
 set_up_logging()
 log = logging.getLogger(__name__)
@@ -27,11 +27,11 @@ log = logging.getLogger(__name__)
 
 
 # [tutorial-func-start]
-def f(x: Array) -> Array:
+def f(x: Array1D[np.floating[Any]]) -> Array1D[np.floating[Any]]:
     return (0.5 - x) ** 4
 
 
-def df(x: Array, alpha: float) -> Array:
+def df(x: Array1D[np.floating[Any]], alpha: float) -> Array1D[np.floating[Any]]:
     return np.array(
         -0.5 * x ** (1 - alpha) / math.gamma(2 - alpha)
         + 3 * x ** (2 - alpha) / math.gamma(3 - alpha)

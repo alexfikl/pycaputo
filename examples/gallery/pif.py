@@ -4,7 +4,7 @@
 from __future__ import annotations
 
 from dataclasses import replace
-from typing import TYPE_CHECKING, override
+from typing import TYPE_CHECKING, Any, override
 
 import numpy as np
 
@@ -13,12 +13,14 @@ from pycaputo.derivatives import CaputoDerivative as D
 from pycaputo.integrate_fire import pif
 
 if TYPE_CHECKING:
-    from pycaputo.typing import Array
+    from pycaputo.typing import Array1D
 
 
 class PIFModel(pif.PIFModel):
     @override
-    def source(self, t: float, y: Array) -> Array:
+    def source(
+        self, t: float, y: Array1D[np.floating[Any]]
+    ) -> Array1D[np.floating[Any]]:
         if t < 2.5 or t > 7.5:
             return np.zeros_like(y)
         else:
