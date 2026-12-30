@@ -7,13 +7,13 @@ import math
 from abc import abstractmethod
 from dataclasses import dataclass
 from functools import cached_property
-from typing import TYPE_CHECKING, override
+from typing import TYPE_CHECKING, Any, override
 
 import numpy as np
 
 from pycaputo.derivatives import RiemannLiouvilleDerivative, Side
 from pycaputo.typing import (
-    Array,
+    Array1D,
     ArrayOrScalarFunction,
     DifferentiableScalarFunction,
     ScalarFunction,
@@ -79,9 +79,9 @@ def _quad_rl_rect(
     m: Rectangular,
     f: ArrayOrScalarFunction,
     p: Points,
-) -> Array:
+) -> Array1D[np.floating[Any]]:
     x = p.x
-    fx: Array = f(x) if is_scalar_function(f) else f
+    fx = f(x) if is_scalar_function(f) else f
     alpha = -m.alpha
     w0 = 1 / math.gamma(1 + alpha)
 
@@ -123,11 +123,11 @@ def _quad_rl_trap(
     m: Trapezoidal,
     f: ArrayOrScalarFunction,
     p: Points,
-) -> Array:
+) -> Array1D[np.floating[Any]]:
     from pycaputo.grid import UniformPoints
 
     x = p.x
-    fx: Array = f(x) if is_scalar_function(f) else f
+    fx = f(x) if is_scalar_function(f) else f
     alpha = -m.alpha
     w0 = 1 / math.gamma(2 + alpha)
 
@@ -190,7 +190,7 @@ def _quad_rl_simpson(
     m: Simpson,
     f: ArrayOrScalarFunction,
     p: Points,
-) -> Array:
+) -> Array1D[np.floating[Any]]:
     from pycaputo.grid import UniformPoints
 
     if not is_scalar_function(f):
@@ -279,7 +279,7 @@ def _quad_rl_cubic_hermite(
     m: CubicHermite,
     f: ArrayOrScalarFunction,
     p: Points,
-) -> Array:
+) -> Array1D[np.floating[Any]]:
     from pycaputo.grid import UniformPoints
 
     if not isinstance(p, UniformPoints):
@@ -380,7 +380,7 @@ def _quad_rl_spec(
     m: SpectralJacobi,
     f: ArrayOrScalarFunction,
     p: Points,
-) -> Array:
+) -> Array1D[np.floating[Any]]:
     from pycaputo.grid import JacobiGaussLobattoPoints
 
     if not isinstance(p, JacobiGaussLobattoPoints):
@@ -391,7 +391,7 @@ def _quad_rl_spec(
     from pycaputo.jacobi import jacobi_project, jacobi_riemann_liouville_integral
 
     # NOTE: Equation 3.63 [Li2020]
-    fx: Array = f(p.x) if is_scalar_function(f) else f
+    fx = f(p.x) if is_scalar_function(f) else f
     fhat = jacobi_project(fx, p)
 
     df = np.zeros_like(fhat)
@@ -446,7 +446,7 @@ class SplineLagrange(RiemannLiouvilleMethod):
         return "RLSpline"
 
     @cached_property
-    def xi(self) -> Array:
+    def xi(self) -> Array1D[np.floating[Any]]:
         """Reference points used to construct the Lagrange polynomials on each
         element.
 
@@ -465,7 +465,7 @@ def _quad_rl_spline(
     m: SplineLagrange,
     f: ArrayOrScalarFunction,
     p: Points,
-) -> Array:
+) -> Array1D[np.floating[Any]]:
     from pycaputo.lagrange import lagrange_riemann_liouville_integral
 
     xi = m.xi
@@ -560,7 +560,7 @@ def _quad_rl_conv(
     m: Lubich,
     f: ArrayOrScalarFunction,
     p: Points,
-) -> Array:
+) -> Array1D[np.floating[Any]]:
     from pycaputo.grid import UniformPoints
 
     if not isinstance(p, UniformPoints):
@@ -572,7 +572,7 @@ def _quad_rl_conv(
         lubich_bdf_weights,
     )
 
-    fx: Array = f(p.x) if is_scalar_function(f) else f
+    fx = f(p.x) if is_scalar_function(f) else f
     alpha = -m.alpha
     dxa = p.dx[0] ** alpha
 
@@ -622,7 +622,9 @@ class DiffusiveRiemannLiouvilleMethod(RiemannLiouvilleMethod):
     """
 
     @abstractmethod
-    def nodes_and_weights(self) -> tuple[Array, Array]:
+    def nodes_and_weights(
+        self,
+    ) -> tuple[Array1D[np.floating[Any]], Array1D[np.floating[Any]]]:
         r"""Compute the nodes and weights for the quadrature used by the method.
 
         :returns: a tuple of ``(omega, w)`` of nodes and weights to be used by
@@ -636,7 +638,7 @@ class DiffusiveRiemannLiouvilleMethod(RiemannLiouvilleMethod):
 # {{{ YuanAgrawal
 
 
-def _diffusive_gamma_max_timestep(omega: Array) -> float:
+def _diffusive_gamma_max_timestep(omega: Array1D[np.floating[Any]]) -> float:
     # NOTE: the time step needs to satisfy `h L < 1`, where L is the Lipschitz
     # constant for `fun`. In this case, that's linear
     #   L = `max(omega^2) = omega[-1]^2`
@@ -647,11 +649,11 @@ def _diffusive_gamma_solve_ivp(
     m: DiffusiveRiemannLiouvilleMethod,
     f: ScalarFunction,
     p: Points,
-    omega: Array,
+    omega: Array1D[np.floating[Any]],
     *,
     method: str = "Radau",
     qtol: float = 1.0,
-) -> Array:
+) -> Array1D[np.floating[Any]]:
     from scipy.integrate import solve_ivp
 
     alpha = -m.alpha
@@ -659,10 +661,12 @@ def _diffusive_gamma_solve_ivp(
     omega_b = -(omega**2)
     omega_jac = np.diag(omega_b)
 
-    def fun(t: Array, phi: Array) -> Array:
+    def fun(
+        t: Array1D[np.floating[Any]], phi: Array1D[np.floating[Any]]
+    ) -> Array1D[np.floating[Any]]:
         return np.array(omega_a * f(t) + omega_b * phi)
 
-    def fun_jac(t: float, phi: Array) -> Array:
+    def fun_jac(t: float, phi: Array1D[np.floating[Any]]) -> Array1D[np.floating[Any]]:
         return omega_jac
 
     phi0 = np.zeros_like(omega)
@@ -742,7 +746,9 @@ class YuanAgrawal(DiffusiveRiemannLiouvilleMethod):
         return float(0.75 * self.quad_order ** (alphabar - 1))
 
     @override
-    def nodes_and_weights(self) -> tuple[Array, Array]:
+    def nodes_and_weights(
+        self,
+    ) -> tuple[Array1D[np.floating[Any]], Array1D[np.floating[Any]]]:
         from scipy.special import roots_genlaguerre
 
         # get Gauss-Laguerre quadrature
@@ -763,7 +769,7 @@ def _quad_rl_yuan_agrawal(
     m: YuanAgrawal,
     f: ArrayOrScalarFunction,
     p: Points,
-) -> Array:
+) -> Array1D[np.floating[Any]]:
     if not is_scalar_function(f):
         raise TypeError(
             f"{type(m).__name__!r} requires a callable: f is a {type(f).__name__!r}"
@@ -813,7 +819,9 @@ class Diethelm(YuanAgrawal):
         return float(0.75 * self.quad_order ** (alphabar - 3))
 
     @override
-    def nodes_and_weights(self) -> tuple[Array, Array]:
+    def nodes_and_weights(
+        self,
+    ) -> tuple[Array1D[np.floating[Any]], Array1D[np.floating[Any]]]:
         from scipy.special import roots_jacobi
 
         # get Gauss-Jacobi quadrature rule
@@ -863,7 +871,9 @@ class BirkSong(YuanAgrawal):
         return float(0.75 * self.quad_order ** (alphabar - 3))
 
     @override
-    def nodes_and_weights(self) -> tuple[Array, Array]:
+    def nodes_and_weights(
+        self,
+    ) -> tuple[Array1D[np.floating[Any]], Array1D[np.floating[Any]]]:
         from scipy.special import roots_jacobi
 
         # get Gauss-Jacobi quadrature rule

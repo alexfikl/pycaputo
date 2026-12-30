@@ -98,7 +98,7 @@ type ScalarLike = Scalar | Array0D[np.number[Any]]
 """A scalar-like value, which may include array of shape ``()``."""
 
 # NOTE: these are very deprecated and should not be used
-type Array = ArrayND[np.floating[Any]]
+# type Array = ArrayND[np.floating[Any]]
 """Array type alias for a floating point :class:`numpy.ndarray`."""
 
 # }}}

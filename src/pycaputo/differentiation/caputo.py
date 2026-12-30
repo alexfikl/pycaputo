@@ -15,8 +15,8 @@ from array_api_compat import array_namespace
 from pycaputo.derivatives import CaputoDerivative, Side
 from pycaputo.grid import MidPoints, Points, UniformPoints, make_midpoints_from
 from pycaputo.typing import (
-    Array,
     Array1D,
+    Array2D,
     ArrayOrScalarFunction,
     DifferentiableScalarFunction,
     Scalar,
@@ -75,7 +75,9 @@ class L1(CaputoMethod):
                 )
 
 
-def _caputo_piecewise_constant_integral(x: Array, alpha: float) -> Array:
+def _caputo_piecewise_constant_integral(
+    x: Array1D[np.floating[Any]], alpha: float
+) -> Array1D[np.floating[Any]]:
     r"""Computes the integrals
 
     .. math::
@@ -106,7 +108,9 @@ def _caputo_piecewise_constant_integral(x: Array, alpha: float) -> Array:
     return xp.concatenate([a, s[-1:] ** p]) / gamma
 
 
-def _caputo_l1_weights(x: Array, dx: Array, n: int, alpha: float) -> Array:
+def _caputo_l1_weights(
+    x: Array1D[np.floating[Any]], dx: Array1D[np.floating[Any]], n: int, alpha: float
+) -> Array1D[np.floating[Any]]:
     xp = array_namespace(x)
     if n == 0:
         return xp.array(np.nan)
@@ -122,7 +126,9 @@ def _caputo_l1_weights(x: Array, dx: Array, n: int, alpha: float) -> Array:
 
 
 @quadrature_weights.register(L1)
-def _quadrature_weights_caputo_l1(m: L1, p: Points, n: int) -> Array:
+def _quadrature_weights_caputo_l1(
+    m: L1, p: Points, n: int
+) -> Array1D[np.floating[Any]]:
     if not 0 <= n < p.size:
         raise IndexError(f"Index 'n' out of range: 0 <= {n} < {p.size}")
 
@@ -141,13 +147,15 @@ def _diffs_caputo_l1(m: L1, f: ArrayOrScalarFunction, p: Points, n: int) -> Scal
         return np.nan
 
     w = _caputo_l1_weights(p.x, p.dx, n, m.alpha)
-    fx: Array = f(p.x[: w.size]) if is_scalar_function(f) else f[: w.size]
+    fx = f(p.x[: w.size]) if is_scalar_function(f) else f[: w.size]
 
     return np.sum(w * fx)
 
 
 @diff.register(L1)
-def _diff_caputo_l1(m: L1, f: ArrayOrScalarFunction, p: Points) -> Array:
+def _diff_caputo_l1(
+    m: L1, f: ArrayOrScalarFunction, p: Points
+) -> Array1D[np.floating[Any]]:
     fx = f(p.x) if is_scalar_function(f) else f
     if fx.shape[0] != p.size:
         raise ValueError(
@@ -200,7 +208,9 @@ class ModifiedL1(CaputoMethod):
 
 
 @quadrature_weights.register(ModifiedL1)
-def _quadrature_weights_caputo_modified_l1(m: ModifiedL1, p: Points, n: int) -> Array:
+def _quadrature_weights_caputo_modified_l1(
+    m: ModifiedL1, p: Points, n: int
+) -> Array1D[np.floating[Any]]:
     if isinstance(p, MidPoints):
         return quadrature_weights.dispatch(L1)(m, p, n)
     else:
@@ -231,7 +241,7 @@ def _diffs_caputo_modified_l1(
 @diff.register(ModifiedL1)
 def _diff_caputo_modified_l1(
     m: ModifiedL1, f: ArrayOrScalarFunction, p: Points
-) -> Array:
+) -> Array1D[np.floating[Any]]:
     if not isinstance(p, MidPoints):
         p = make_midpoints_from(p)
 
@@ -271,7 +281,9 @@ class L2(CaputoMethod):
                 )
 
 
-def _caputo_d2_boundary_coefficients(x: Array, s: Scalar) -> Array:
+def _caputo_d2_boundary_coefficients(
+    x: Array1D[np.floating[Any]], s: Scalar
+) -> Array1D[np.floating[Any]]:
     r"""Get coefficients for a second-order approximation of the second derivative
     at the boundary.
 
@@ -290,7 +302,7 @@ def _caputo_d2_boundary_coefficients(x: Array, s: Scalar) -> Array:
     return np.array([c0, c1, c2, c3])
 
 
-def _caputo_l2_weights(p: Points, n: int, alpha: float) -> Array:
+def _caputo_l2_weights(p: Points, n: int, alpha: float) -> Array1D[np.floating[Any]]:
     x = p.x[: n + 1]
     dx = p.dx[:n]
     dxm = p.dxm[: n - 1]
@@ -324,7 +336,9 @@ def _caputo_l2_weights(p: Points, n: int, alpha: float) -> Array:
 
 
 @quadrature_weights.register(L2)
-def _quadrature_weights_caputo_l2(m: L2, p: Points, n: int) -> Array:
+def _quadrature_weights_caputo_l2(
+    m: L2, p: Points, n: int
+) -> Array1D[np.floating[Any]]:
     if not 0 <= n <= p.size:
         raise IndexError(f"Index 'n' out of range: 0 <= {n} < {p.size}")
 
@@ -343,14 +357,16 @@ def _diffs_caputo_l2(m: L2, f: ArrayOrScalarFunction, p: Points, n: int) -> Scal
         return np.nan
 
     w = quadrature_weights(m, p, n)
-    fx: Array = f(p.x[: w.size]) if is_scalar_function(f) else f[: w.size]
+    fx = f(p.x[: w.size]) if is_scalar_function(f) else f[: w.size]
 
     return np.sum(w * fx)
 
 
 @diff.register(L2)
-def _diff_caputo_l2(m: L2, f: ArrayOrScalarFunction, p: Points) -> Array:
-    fx: Array = f(p.x) if is_scalar_function(f) else f
+def _diff_caputo_l2(
+    m: L2, f: ArrayOrScalarFunction, p: Points
+) -> Array1D[np.floating[Any]]:
+    fx = f(p.x) if is_scalar_function(f) else f
     if fx.shape[0] != p.size:
         raise ValueError(
             f"Shape of 'f' does match points: got {fx.shape} expected {p.shape}"
@@ -412,16 +428,18 @@ class L2C(CaputoMethod):
 
 
 def _weights_l2(
-    alpha: float, i: int | Array, k: int | Array1D[np.integer[Any]]
-) -> Array:
+    alpha: float, i: int | Array1D[np.integer[Any]], k: int | Array1D[np.integer[Any]]
+) -> Array1D[np.floating[Any]]:
     return np.array((i - k) ** (2 - alpha) - (i - k - 1) ** (2 - alpha))
 
 
 @diff.register(L2C)
-def _diff_l2c_method(m: L2C, f: ArrayOrScalarFunction, p: Points) -> Array:
+def _diff_l2c_method(
+    m: L2C, f: ArrayOrScalarFunction, p: Points
+) -> Array1D[np.floating[Any]]:
     # precompute variables
     x = p.x
-    fx: Array = f(x) if is_scalar_function(f) else f
+    fx = f(x) if is_scalar_function(f) else f
 
     alpha = m.alpha
     w0 = 1 / math.gamma(3 - alpha)
@@ -473,7 +491,7 @@ class L2F(CaputoMethod):
     side: Side
 
 
-def _caputo_l2f_weights(p: Points, n: int, alpha: float) -> Array:
+def _caputo_l2f_weights(p: Points, n: int, alpha: float) -> Array1D[np.floating[Any]]:
     # weights have at least size 3 for the initial stencil
     w = np.zeros(max(3, n + 2), dtype=p.dtype)
 
@@ -513,7 +531,9 @@ def _caputo_l2f_weights(p: Points, n: int, alpha: float) -> Array:
 
 
 @quadrature_weights.register(L2F)
-def _quadrature_weights_caputo_l2f(m: L2F, p: Points, n: int) -> Array:
+def _quadrature_weights_caputo_l2f(
+    m: L2F, p: Points, n: int
+) -> Array1D[np.floating[Any]]:
     if m.side == Side.Right:
         raise NotImplementedError("Right boundary approximation not implemented")
 
@@ -553,7 +573,9 @@ def _diffs_caputo_l2f(m: L2F, f: ArrayOrScalarFunction, p: Points, n: int) -> Sc
 
 
 @diff.register(L2F)
-def _diff_caputo_l2f(m: L2F, f: ArrayOrScalarFunction, p: Points) -> Array:
+def _diff_caputo_l2f(
+    m: L2F, f: ArrayOrScalarFunction, p: Points
+) -> Array1D[np.floating[Any]]:
     if not is_scalar_function(f):
         raise FunctionCallableError(
             f"The '{type(m).__name__}' method requires evaluating the function "
@@ -575,11 +597,11 @@ def _diff_caputo_l2f(m: L2F, f: ArrayOrScalarFunction, p: Points) -> Array:
     cp = 1.0 / dx[1:]
 
     if m.side == Side.Left:
-        fa: Array = f(p.a - dx[0])  # ty: ignore[invalid-argument-type]
+        fa = f(p.a - dx[0])  # ty: ignore[invalid-argument-type]
         ddfx[1:] = (cm * fx[:-2] - (cm + cp) * fx[1:-1] + cp * fx[2:]) / dxm
         ddfx[0] = (fx[1] - 2.0 * fx[0] + fa) / dx[0] ** 2
     else:
-        fb: Array = f(p.b + dx[-1])  # ty: ignore[invalid-argument-type]
+        fb = f(p.b + dx[-1])  # ty: ignore[invalid-argument-type]
         ddfx[:-1] = (cm * fx[:-2] - (cm + cp) * fx[1:-1] + cp * fx[2:]) / dxm
         ddfx[-1] = (fx[-2] - 2.0 * fx[-1] + fb) / dx[-1] ** 2
 
@@ -622,7 +644,9 @@ class LXD(CaputoMethod):
 
 
 @quadrature_weights.register(LXD)
-def _quadrature_weights_caputo_lxd(m: LXD, p: Points, n: int) -> Array:
+def _quadrature_weights_caputo_lxd(
+    m: LXD, p: Points, n: int
+) -> Array1D[np.floating[Any]]:
     if not 0 <= n <= p.size:
         raise IndexError(f"Index 'n' out of range: 0 <= {n} < {p.size}")
 
@@ -665,7 +689,9 @@ def _diffs_caputo_lxd(m: LXD, f: ArrayOrScalarFunction, p: Points, n: int) -> Sc
 
 
 @diff.register(LXD)
-def _diff_caputo_lxd(m: LXD, f: ArrayOrScalarFunction, p: Points) -> Array:
+def _diff_caputo_lxd(
+    m: LXD, f: ArrayOrScalarFunction, p: Points
+) -> Array1D[np.floating[Any]]:
     if not is_scalar_function(f):
         raise FunctionCallableError(
             f"The '{type(m).__name__}' method requires evaluating the first "
@@ -728,7 +754,9 @@ class Jacobi(CaputoMethod):
 
 
 @diff.register(Jacobi)
-def _diff_jacobi(m: Jacobi, f: ArrayOrScalarFunction, p: Points) -> Array:
+def _diff_jacobi(
+    m: Jacobi, f: ArrayOrScalarFunction, p: Points
+) -> Array1D[np.floating[Any]]:
     from pycaputo.grid import JacobiGaussLobattoPoints
 
     if not isinstance(p, JacobiGaussLobattoPoints):
@@ -739,7 +767,7 @@ def _diff_jacobi(m: Jacobi, f: ArrayOrScalarFunction, p: Points) -> Array:
     from pycaputo.jacobi import jacobi_caputo_derivative, jacobi_project
 
     # NOTE: Equation 3.63 [Li2020]
-    fx: Array = f(p.x) if is_scalar_function(f) else f
+    fx = f(p.x) if is_scalar_function(f) else f
     fhat = jacobi_project(fx, p)
 
     df = np.zeros_like(fhat)
@@ -765,7 +793,9 @@ class DiffusiveCaputoMethod(CaputoMethod):
     """
 
     @abstractmethod
-    def nodes_and_weights(self) -> tuple[Array, Array]:
+    def nodes_and_weights(
+        self,
+    ) -> tuple[Array1D[np.floating[Any]], Array1D[np.floating[Any]]]:
         r"""Compute the nodes and weights for the quadrature used by the method.
 
         :returns: a tuple of ``(omega, w)`` of nodes and weights to be used by
@@ -783,11 +813,11 @@ def _diffusive_gamma_solve_ivp(
     m: DiffusiveCaputoMethod,
     f: DifferentiableScalarFunction,
     p: Points,
-    omega: Array,
+    omega: Array1D[np.floating[Any]],
     *,
     method: str = "Radau",
     qtol: float = 1.0,
-) -> Array:
+) -> Array1D[np.floating[Any]]:
     from scipy.integrate import solve_ivp
 
     # construct coefficients
@@ -797,10 +827,12 @@ def _diffusive_gamma_solve_ivp(
     omega_b = -(omega**2)
     omega_jac = np.diag(omega_b)
 
-    def fun(t: Array, phi: Array) -> Array:
+    def fun(
+        t: Array1D[np.floating[Any]], phi: Array1D[np.floating[Any]]
+    ) -> Array1D[np.floating[Any]]:
         return omega_a * f(t, d=n) + omega_b * phi
 
-    def fun_jac(t: float, phi: Array) -> Array:
+    def fun_jac(t: float, phi: Array1D[np.floating[Any]]) -> Array2D[np.floating[Any]]:
         return omega_jac
 
     phi0 = np.zeros_like(omega)
@@ -874,7 +906,9 @@ class YuanAgrawal(DiffusiveCaputoMethod):
         return float(0.75 * self.quad_order ** (alphabar - 1))
 
     @override
-    def nodes_and_weights(self) -> tuple[Array, Array]:
+    def nodes_and_weights(
+        self,
+    ) -> tuple[Array1D[np.floating[Any]], Array1D[np.floating[Any]]]:
         from scipy.special import roots_genlaguerre
 
         # get Gauss-Laguerre quadrature
@@ -896,7 +930,7 @@ def _diff_caputo_yuan_agrawal(
     m: YuanAgrawal,
     f: ArrayOrScalarFunction,
     p: Points,
-) -> Array:
+) -> Array1D[np.floating[Any]]:
     # FIXME: isinstance(f, DifferentiableScalarFunction) does not work?
     assert isinstance(f, DifferentiableScalarFunction)
 
@@ -952,7 +986,9 @@ class Diethelm(YuanAgrawal):
         return float(0.75 * self.quad_order ** (alphabar - 3))
 
     @override
-    def nodes_and_weights(self) -> tuple[Array, Array]:
+    def nodes_and_weights(
+        self,
+    ) -> tuple[Array1D[np.floating[Any]], Array1D[np.floating[Any]]]:
         from scipy.special import roots_jacobi
 
         # get Gauss-Jacobi quadrature rule
@@ -1001,7 +1037,9 @@ class BirkSong(YuanAgrawal):
         return float(0.75 * self.quad_order ** (alphabar - 3))
 
     @override
-    def nodes_and_weights(self) -> tuple[Array, Array]:
+    def nodes_and_weights(
+        self,
+    ) -> tuple[Array1D[np.floating[Any]], Array1D[np.floating[Any]]]:
         from scipy.special import roots_jacobi
 
         # get Gauss-Jacobi quadrature rule

@@ -17,7 +17,7 @@ from pycaputo.integrate_fire.base import (
     IntegrateFireState,
 )
 from pycaputo.stepping import HistoryAccumulate, advance_state
-from pycaputo.typing import Array, Array1D  # ruff:ignore[typing-only-first-party-import]
+from pycaputo.typing import Array1D, Array2D  # ruff:ignore[typing-only-first-party-import]
 
 log = logging.getLogger(__name__)
 
@@ -46,13 +46,23 @@ class AdExReference(NamedTuple):
     def time(self, t: float) -> float: ...
 
     @overload
-    def time(self, t: Array) -> Array: ...
+    def time(self, t: Array1D[np.floating[Any]]) -> Array1D[np.floating[Any]]: ...
 
-    def time(self, t: float | Array) -> float | Array:
+    def time(
+        self, t: float | Array1D[np.floating[Any]]
+    ) -> float | Array1D[np.floating[Any]]:
         """Add dimensions to the non-dimensional time *t*."""
         return self.T_ref * t
 
-    def var(self, y: Array) -> Array:
+    @overload
+    def var(self, y: Array1D[np.floating[Any]]) -> Array1D[np.floating[Any]]: ...
+
+    @overload
+    def var(self, y: Array2D[np.floating[Any]]) -> Array2D[np.floating[Any]]: ...
+
+    def var(
+        self, y: Array1D[np.floating[Any]] | Array2D[np.floating[Any]]
+    ) -> Array1D[np.floating[Any]] | Array2D[np.floating[Any]]:
         """Add dimensions to the non-dimensional :math:`(V, w)`."""
         return np.array([self.V_ref * y[0] + self.V_off, self.w_ref * y[1]])
 
@@ -439,7 +449,9 @@ class AdExModel(IntegrateFireModel):
                 )
 
     @override
-    def source(self, t: float, y: Array) -> Array:
+    def source(
+        self, t: float, y: Array1D[np.floating[Any]]
+    ) -> Array1D[np.floating[Any]]:
         """Evaluate right-hand side of the AdEx model."""
         V, w = y
         p = self.param
@@ -450,7 +462,9 @@ class AdExModel(IntegrateFireModel):
         ])
 
     @override
-    def source_jac(self, t: float, y: Array) -> Array:
+    def source_jac(
+        self, t: float, y: Array1D[np.floating[Any]]
+    ) -> Array2D[np.floating[Any]]:
         """Evaluate the Jacobian of the right-hand side of the AdEx model."""
         V, _ = y
         p = self.param
@@ -462,7 +476,7 @@ class AdExModel(IntegrateFireModel):
         ])
 
     @override
-    def spiked(self, t: float, y: Array) -> float:
+    def spiked(self, t: float, y: Array1D[np.floating[Any]]) -> float:
         """Compute a delta from the peak threshold :math:`V_{peak}`.
 
         :returns: a delta of :math:`V - V_{peak}` that can be used to determine
@@ -472,7 +486,9 @@ class AdExModel(IntegrateFireModel):
         return float(V - self.param.v_peak)
 
     @override
-    def reset(self, t: float, y: Array) -> Array:
+    def reset(
+        self, t: float, y: Array1D[np.floating[Any]]
+    ) -> Array1D[np.floating[Any]]:
         r"""Evaluate the reset values at :math:`(t, V, w)`.
 
         This function assumes that the :math:`V \ge V_{peak}`, so that a spike-reset
@@ -492,7 +508,11 @@ class AdExModel(IntegrateFireModel):
 
 
 def _evaluate_lambert_coefficients(
-    ad_ex: AdExModel, t: float, y: Array, h: Array, r: Array
+    ad_ex: AdExModel,
+    t: float,
+    y: Array1D[np.floating[Any]],
+    h: Array1D[np.floating[Any]],
+    r: Array1D[np.floating[Any]],
 ) -> tuple[float, float, float, float, float]:
     # NOTE: small rename to match write-up
     hV, hw = h
@@ -510,11 +530,15 @@ def _evaluate_lambert_coefficients(
     d1 = -hV * (I - c1) - rV
     d2 = hV
 
-    return d0, d1, d2, c0, c1
+    return d0, d1, d2, c0, c1  # ty: ignore[invalid-explicit-return]
 
 
 def _evaluate_lambert_coefficients_time(
-    ad_ex: AdExModel, t: float, tprev: float, yprev: Array, r: Array
+    ad_ex: AdExModel,
+    t: float,
+    tprev: float,
+    yprev: Array1D[np.floating[Any]],
+    r: Array1D[np.floating[Any]],
 ) -> tuple[float, float, float, float, float]:
     from math import gamma
 
@@ -528,7 +552,11 @@ def _evaluate_lambert_coefficients_time(
 
 
 def find_maximum_time_step_lambert(
-    ad_ex: AdExModel, t: float, tprev: float, yprev: Array, r: Array
+    ad_ex: AdExModel,
+    t: float,
+    tprev: float,
+    yprev: Array1D[np.floating[Any]],
+    r: Array1D[np.floating[Any]],
 ) -> float:
     """Find a maximum time step such that the Lambert W function is real.
 
@@ -616,8 +644,12 @@ class CaputoAdExIntegrateFireL1Model(IntegrateFireMethod[AdExModel]):
 
 
 def _ad_ex_spike_reset(
-    ad_ex: AdExModel, t: float, tprev: float, yprev: Array, r: Array
-) -> tuple[Array, Array]:
+    ad_ex: AdExModel,
+    t: float,
+    tprev: float,
+    yprev: Array1D[np.floating[Any]],
+    r: Array1D[np.floating[Any]],
+) -> tuple[Array1D[np.floating[Any]], Array1D[np.floating[Any]]]:
     *_, c0, c1 = _evaluate_lambert_coefficients_time(ad_ex, t, tprev, yprev, r)
 
     p = ad_ex.param

@@ -16,7 +16,7 @@ from pycaputo.integrate_fire.base import (
     IntegrateFireState,
 )
 from pycaputo.stepping import HistoryAccumulate, advance_state
-from pycaputo.typing import Array, Array1D  # ruff:ignore[typing-only-first-party-import]
+from pycaputo.typing import Array1D, Array2D  # ruff:ignore[typing-only-first-party-import]
 
 log = logging.getLogger(__name__)
 
@@ -41,13 +41,23 @@ class PIFReference(NamedTuple):
     def time(self, t: float) -> float: ...
 
     @overload
-    def time(self, t: Array) -> Array: ...
+    def time(self, t: Array1D[np.floating[Any]]) -> Array1D[np.floating[Any]]: ...
 
-    def time(self, t: float | Array) -> float | Array:
+    def time(
+        self, t: float | Array1D[np.floating[Any]]
+    ) -> float | Array1D[np.floating[Any]]:
         """Add dimensions to the non-dimensional time *t*."""
         return self.T_ref * t
 
-    def var(self, y: Array) -> Array:
+    @overload
+    def var(self, y: Array1D[np.floating[Any]]) -> Array1D[np.floating[Any]]: ...
+
+    @overload
+    def var(self, y: Array2D[np.floating[Any]]) -> Array2D[np.floating[Any]]: ...
+
+    def var(
+        self, y: Array1D[np.floating[Any]] | Array2D[np.floating[Any]]
+    ) -> Array1D[np.floating[Any]] | Array2D[np.floating[Any]]:
         """Add dimensions to the non-dimensional potential *y*."""
         return self.V_ref * y
 
@@ -155,7 +165,9 @@ class PIF(NamedTuple):
     v_reset: float
     """Reset potential :math:`V_r`."""
 
-    def constant_spike_times(self, tfinal: float, V0: float = 0.0) -> Array:
+    def constant_spike_times(
+        self, tfinal: float, V0: float = 0.0
+    ) -> Array1D[np.floating[Any]]:
         """Compute the spike times for a constant current.
 
         :arg tfinal: final time for the evolution.
@@ -220,17 +232,21 @@ class PIFModel(IntegrateFireModel):
                 )
 
     @override
-    def source(self, t: float, y: Array) -> Array:
+    def source(
+        self, t: float, y: Array1D[np.floating[Any]]
+    ) -> Array1D[np.floating[Any]]:
         """Evaluate right-hand side of the PIF model."""
         return np.full_like(y, self.param.current)
 
     @override
-    def source_jac(self, t: float, y: Array) -> Array:
+    def source_jac(
+        self, t: float, y: Array1D[np.floating[Any]]
+    ) -> Array2D[np.floating[Any]]:
         """Evaluate the Jacobian of the right-hand side of the PIF model."""
-        return np.zeros_like(y)
+        return np.zeros((y.size, y.size), dtype=y.dtype)
 
     @override
-    def spiked(self, t: float, y: Array) -> float:
+    def spiked(self, t: float, y: Array1D[np.floating[Any]]) -> float:
         """Compute a delta from the peak threshold :math:`V_{peak}`.
 
         :returns: a delta of :math:`V - V_{peak}` that can be used to determine
@@ -241,7 +257,9 @@ class PIFModel(IntegrateFireModel):
         return float(V - self.param.v_peak)
 
     @override
-    def reset(self, t: float, y: Array) -> Array:
+    def reset(
+        self, t: float, y: Array1D[np.floating[Any]]
+    ) -> Array1D[np.floating[Any]]:
         """Evaluate the reset values for the PIF model.
 
         This function assumes that the neuron has spiked, i.e. that :meth:`spiked`

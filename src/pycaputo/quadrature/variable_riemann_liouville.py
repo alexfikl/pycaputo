@@ -11,7 +11,7 @@ import numpy as np
 
 from pycaputo.derivatives import VariableExponentialCaputoDerivative
 from pycaputo.grid import Points, UniformPoints
-from pycaputo.typing import Array, ArrayOrScalarFunction, Float, is_scalar_function
+from pycaputo.typing import Array1D, ArrayOrScalarFunction, Float, is_scalar_function
 
 from .base import QuadratureMethod, quad
 
@@ -85,7 +85,7 @@ def _gl_scarpi_exp_weights(
     safety_factor: float | None = None,
     psi_lim: float = 5.0,
     psi_points: int = 100,
-) -> Array:
+) -> Array1D[np.floating[Any]]:
     """
     :arg n: number of points in the discretization.
     :arg h: step size.
@@ -122,7 +122,7 @@ def _gl_scarpi_exp_weights(
     def Psi(z: float) -> float: ...
 
     @overload
-    def Psi(z: Array) -> Array: ...
+    def Psi(z: Array1D[np.floating[Any]]) -> Array1D[np.floating[Any]]: ...
 
     def Psi(z: Any) -> Any:  # ruff:ignore[non-lowercase-function-name]
         return np.exp(
@@ -170,11 +170,11 @@ def _quad_vo_exp_rect(
     m: ExponentialRectangular,
     f: ArrayOrScalarFunction,
     p: Points,
-) -> Array:
+) -> Array1D[np.floating[Any]]:
     if not isinstance(p, UniformPoints):
         raise TypeError(f"Only uniform points are supported: {type(p).__name__}")
 
-    fx: Array = f(p.x) if is_scalar_function(f) else f
+    fx = f(p.x) if is_scalar_function(f) else f
     w = _gl_scarpi_exp_weights(
         p.size,
         p.dx[0],

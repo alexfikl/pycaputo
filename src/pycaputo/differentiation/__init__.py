@@ -3,7 +3,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from pycaputo.derivatives import FractionalOperator
 from pycaputo.differentiation.base import (
@@ -16,8 +16,10 @@ from pycaputo.differentiation.base import (
 )
 
 if TYPE_CHECKING:
+    import numpy as np
+
     from pycaputo.grid import Points
-    from pycaputo.typing import Array, ArrayOrScalarFunction, Scalar
+    from pycaputo.typing import Array1D, ArrayOrScalarFunction, Scalar
 
 
 def guess_method_for_order(
@@ -70,7 +72,9 @@ def guess_method_for_order(
     return m
 
 
-def quadrature_weights_fallback(m: DerivativeMethod, p: Points, n: int) -> Array:
+def quadrature_weights_fallback(
+    m: DerivativeMethod, p: Points, n: int
+) -> Array1D[np.floating[Any]]:
     """Evaluate the quadrature weights for the method *m* at the points *p.x[n]*.
 
     This function attempts to construct the quadrature weights using

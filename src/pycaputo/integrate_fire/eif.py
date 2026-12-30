@@ -16,7 +16,7 @@ from pycaputo.integrate_fire.base import (
     IntegrateFireState,
 )
 from pycaputo.stepping import HistoryAccumulate, advance_state
-from pycaputo.typing import Array, Array1D  # ruff:ignore[typing-only-first-party-import]
+from pycaputo.typing import Array1D, Array2D  # ruff:ignore[typing-only-first-party-import]
 
 log = logging.getLogger(__name__)
 
@@ -42,13 +42,23 @@ class EIFReference(NamedTuple):
     def time(self, t: float) -> float: ...
 
     @overload
-    def time(self, t: Array) -> Array: ...
+    def time(self, t: Array1D[np.floating[Any]]) -> Array1D[np.floating[Any]]: ...
 
-    def time(self, t: float | Array) -> float | Array:
+    def time(
+        self, t: float | Array1D[np.floating[Any]]
+    ) -> float | Array1D[np.floating[Any]]:
         """Add dimensions to the non-dimensional time *t*."""
         return self.T_ref * t
 
-    def var(self, y: Array) -> Array:
+    @overload
+    def var(self, y: Array1D[np.floating[Any]]) -> Array1D[np.floating[Any]]: ...
+
+    @overload
+    def var(self, y: Array2D[np.floating[Any]]) -> Array2D[np.floating[Any]]: ...
+
+    def var(
+        self, y: Array1D[np.floating[Any]] | Array2D[np.floating[Any]]
+    ) -> Array1D[np.floating[Any]] | Array2D[np.floating[Any]]:
         """Add dimensions to the non-dimensional potential *y*."""
         return self.V_ref * y + self.V_off
 
@@ -191,17 +201,21 @@ class EIFModel(IntegrateFireModel):
                 )
 
     @override
-    def source(self, t: float, y: Array) -> Array:
+    def source(
+        self, t: float, y: Array1D[np.floating[Any]]
+    ) -> Array1D[np.floating[Any]]:
         """Evaluate right-hand side of the LIF model."""
         return np.array(self.param.current - (y - self.param.e_leak) + np.exp(y))
 
     @override
-    def source_jac(self, t: float, y: Array) -> Array:
+    def source_jac(
+        self, t: float, y: Array1D[np.floating[Any]]
+    ) -> Array2D[np.floating[Any]]:
         """Evaluate the Jacobian of the right-hand side of the LIF model."""
-        return -1.0 + np.exp(y)
+        return np.diag(-1.0 + np.exp(y))
 
     @override
-    def spiked(self, t: float, y: Array) -> float:
+    def spiked(self, t: float, y: Array1D[np.floating[Any]]) -> float:
         """Compute a delta from the peak threshold :math:`V_{peak}`.
 
         :returns: a delta of :math:`V - V_{peak}` that can be used to determine
@@ -212,7 +226,9 @@ class EIFModel(IntegrateFireModel):
         return float(V - self.param.v_peak)
 
     @override
-    def reset(self, t: float, y: Array) -> Array:
+    def reset(
+        self, t: float, y: Array1D[np.floating[Any]]
+    ) -> Array1D[np.floating[Any]]:
         """Evaluate the reset values for the LIF model.
 
         This function assumes that the neuron has spiked, i.e. that :meth:`spiked`
@@ -232,8 +248,12 @@ class EIFModel(IntegrateFireModel):
 
 
 def _evaluate_lambert_coefficients(
-    eif: EIFModel, t: float, y: Array, h: float | Array, r: Array
-) -> tuple[float, float, Array]:
+    eif: EIFModel,
+    t: float,
+    y: Array1D[np.floating[Any]],
+    h: float | Array1D[np.floating[Any]],
+    r: Array1D[np.floating[Any]],
+) -> tuple[float, float, Array1D[np.floating[Any]]]:
     d0 = 1 + h
     d1 = h
     # NOTE: we need the terms that do not depend on V, so we do
@@ -245,7 +265,11 @@ def _evaluate_lambert_coefficients(
 
 
 def find_maximum_time_step_lambert(
-    eif: EIFModel, t: float, tprev: float, yprev: Array, r: Array
+    eif: EIFModel,
+    t: float,
+    tprev: float,
+    yprev: Array1D[np.floating[Any]],
+    r: Array1D[np.floating[Any]],
 ) -> float:
     """Find a maximum time step such that the Lambert W function is real.
 

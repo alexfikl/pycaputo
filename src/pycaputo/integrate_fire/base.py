@@ -28,7 +28,7 @@ from pycaputo.stepping import (
 
 if TYPE_CHECKING:
     from pycaputo.history import History, HistoryView
-    from pycaputo.typing import Array, Array1D, Array2D
+    from pycaputo.typing import Array1D, Array2D
 
 log = logging.getLogger(__name__)
 
@@ -37,15 +37,19 @@ log = logging.getLogger(__name__)
 
 class IntegrateFireModel(ABC):
     @abstractmethod
-    def source(self, t: float, y: Array, /) -> Array:
+    def source(
+        self, t: float, y: Array1D[np.floating[Any]], /
+    ) -> Array1D[np.floating[Any]]:
         """Evaluate the right-hand side of the IF model."""
 
     @abstractmethod
-    def source_jac(self, t: float, y: Array, /) -> Array:
+    def source_jac(
+        self, t: float, y: Array1D[np.floating[Any]], /
+    ) -> Array2D[np.floating[Any]]:
         """Evaluate the Jacobian of the right-hand side of the IF model."""
 
     @abstractmethod
-    def spiked(self, t: float, y: Array, /) -> float:
+    def spiked(self, t: float, y: Array1D[np.floating[Any]], /) -> float:
         """Check if the neuron has spiked.
 
         In most cases, this will simply be a delta of :math:`V - V_{peak}`, but
@@ -58,7 +62,9 @@ class IntegrateFireModel(ABC):
         """
 
     @abstractmethod
-    def reset(self, t: float, y: Array, /) -> Array:
+    def reset(
+        self, t: float, y: Array1D[np.floating[Any]], /
+    ) -> Array1D[np.floating[Any]]:
         """Evaluate the reset values for the IF model.
 
         This function assumes that the neuron has spiked, i.e. that :meth:`spiked`
@@ -68,7 +74,9 @@ class IntegrateFireModel(ABC):
 
     # NOTE: this is here to satisfy the StateFunction protocol
 
-    def __call__(self, t: float, y: Array, /) -> Array:
+    def __call__(
+        self, t: float, y: Array1D[np.floating[Any]], /
+    ) -> Array1D[np.floating[Any]]:
         """Evaluate the right-hand side of the IF model (see :meth:`source`)."""
         return self.source(t, y)
 
@@ -373,8 +381,8 @@ def advance_caputo_integrate_fire_l1[F: IntegrateFireModel](
 
 def advance_caputo_integrate_fire_spike_linear(
     t: float,
-    y: Array,
-    ynext: Array,
+    y: Array1D[np.floating[Any]],
+    ynext: Array1D[np.floating[Any]],
     dt: float,
     *,
     v_peak: float,

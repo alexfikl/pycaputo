@@ -6,13 +6,13 @@ from __future__ import annotations
 import logging
 from dataclasses import dataclass
 from math import gamma
-from typing import override
+from typing import Any, override
 
 import numpy as np
 
 from pycaputo.derivatives import GrunwaldLetnikovDerivative, Side
 from pycaputo.grid import Points, UniformPoints
-from pycaputo.typing import Array, ArrayOrScalarFunction, is_scalar_function
+from pycaputo.typing import Array1D, ArrayOrScalarFunction, is_scalar_function
 
 from .base import DerivativeMethod, diff
 
@@ -62,12 +62,12 @@ def _diff_grunwald_letnikov_method(
     m: GrunwaldLetnikov,
     f: ArrayOrScalarFunction,
     p: Points,
-) -> Array:
+) -> Array1D[np.floating[Any]]:
     if not isinstance(p, UniformPoints):
         raise TypeError(f"{type(m).__name__!r} only supports uniform grids")
 
     alpha = m.alpha
-    fx: Array = f(p.x) if is_scalar_function(f) else f
+    fx = f(p.x) if is_scalar_function(f) else f
 
     # NOTE: subtract f(a) to ensure that the function is always zero at 0
     fa = fx[0]
@@ -139,14 +139,14 @@ def _diff_shifted_grunwald_letnikov_method(
     m: ShiftedGrunwaldLetnikov,
     f: ArrayOrScalarFunction,
     p: Points,
-) -> Array:
+) -> Array1D[np.floating[Any]]:
     if not isinstance(p, UniformPoints):
         raise TypeError(f"{type(m).__name__!r} only supports uniform grids")
 
     h = p.dx[0]
     if is_scalar_function(f):
         fa = f(p.x[0])  # ty: ignore[invalid-argument-type]
-        fx: Array = f(p.x + m.shift * h) - fa
+        fx = f(p.x + m.shift * h) - fa
     else:
         raise NotImplementedError
 
@@ -226,7 +226,7 @@ class TianZhouDeng2(GrunwaldLetnikovMethod):
 @diff.register(TianZhouDeng2)
 def _diff_tian_zhou_deng_2(
     m: TianZhouDeng2, f: ArrayOrScalarFunction, p: Points
-) -> Array:
+) -> Array1D[np.floating[Any]]:
     if not isinstance(p, UniformPoints):
         raise TypeError(f"{type(m).__name__!r} only supports uniform grids")
 
@@ -235,8 +235,8 @@ def _diff_tian_zhou_deng_2(
 
     if is_scalar_function(f):
         fa = f(p.x[0])  # ty: ignore[invalid-argument-type]
-        fx_p: Array = f(p.x + s_p * h) - fa
-        fx_q: Array = f(p.x + s_q * h) - fa
+        fx_p = f(p.x + s_p * h) - fa
+        fx_q = f(p.x + s_q * h) - fa
     else:
         raise NotImplementedError
 
@@ -324,7 +324,7 @@ class TianZhouDeng3(GrunwaldLetnikovMethod):
 @diff.register(TianZhouDeng3)
 def _diff_tian_zhou_deng_3(
     m: TianZhouDeng3, f: ArrayOrScalarFunction, p: Points
-) -> Array:
+) -> Array1D[np.floating[Any]]:
     if not isinstance(p, UniformPoints):
         raise TypeError(f"{type(m).__name__!r} only supports uniform grids")
 
@@ -332,10 +332,10 @@ def _diff_tian_zhou_deng_3(
     s_p, s_q, s_r = m.shift
 
     if is_scalar_function(f):
-        fa: Array = f(p.x[0])  # ty: ignore[invalid-argument-type]
-        fx_p: Array = f(p.x + s_p * h) - fa
-        fx_q: Array = f(p.x + s_q * h) - fa
-        fx_r: Array = f(p.x + s_r * h) - fa
+        fa = f(p.x[0])  # ty: ignore[invalid-argument-type]
+        fx_p = f(p.x + s_p * h) - fa
+        fx_q = f(p.x + s_q * h) - fa
+        fx_r = f(p.x + s_r * h) - fa
     else:
         raise NotImplementedError
 

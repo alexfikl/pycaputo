@@ -13,7 +13,7 @@ import numpy as np
 from .special import Function
 
 if TYPE_CHECKING:
-    from pycaputo.typing import Array
+    from pycaputo.typing import Array1D, Array2D, Float
 
 log = logging.getLogger(__name__)
 
@@ -44,7 +44,9 @@ class Arneodo(Function):
     """Parameters for the Arneodo system."""
 
     @override
-    def source(self, t: float, y: Array) -> Array:
+    def source(
+        self, t: float, y: Array1D[np.floating[Any]]
+    ) -> Array1D[np.floating[Any]]:
         beta1, beta2, beta3, beta4 = self.beta
         return np.array([
             y[1],
@@ -53,7 +55,9 @@ class Arneodo(Function):
         ])
 
     @override
-    def source_jac(self, t: float, y: Array) -> Array:
+    def source_jac(
+        self, t: float, y: Array1D[np.floating[Any]]
+    ) -> Array2D[np.floating[Any]]:
         beta1, beta2, beta3, beta4 = self.beta
         return np.array([
             [0, 1, 0],
@@ -102,7 +106,9 @@ class Brusselator(Function):
                 raise ValueError(f"'mu' must be positive: {self.mu}")
 
     @override
-    def source(self, t: float, y: Array) -> Array:
+    def source(
+        self, t: float, y: Array1D[np.floating[Any]]
+    ) -> Array1D[np.floating[Any]]:
         f = self.amplitude * np.cos(self.omega * t)
         return np.array([
             self.a - (self.mu + 1) * y[0] + y[0] ** 2 * y[1] + f,
@@ -110,7 +116,9 @@ class Brusselator(Function):
         ])
 
     @override
-    def source_jac(self, t: float, y: Array) -> Array:
+    def source_jac(
+        self, t: float, y: Array1D[np.floating[Any]]
+    ) -> Array2D[np.floating[Any]]:
         return np.array(
             [
                 [-(self.mu + 1) + 2 * y[0] * y[1], y[0] ** 2],
@@ -151,7 +159,9 @@ class Chen(Function):
     """Parameter in the Chen system."""
 
     @override
-    def source(self, t: float, y: Array) -> Array:
+    def source(
+        self, t: float, y: Array1D[np.floating[Any]]
+    ) -> Array1D[np.floating[Any]]:
         return np.array([
             self.a * (y[1] - y[0]),
             (self.c - self.a) * y[0] - y[0] * y[2] + self.c * y[1],
@@ -159,7 +169,9 @@ class Chen(Function):
         ])
 
     @override
-    def source_jac(self, t: float, y: Array) -> Array:
+    def source_jac(
+        self, t: float, y: Array1D[np.floating[Any]]
+    ) -> Array2D[np.floating[Any]]:
         return np.array([
             [-self.a, self.a, 0.0],
             [self.c - self.a - y[2], self.c, -y[0]],
@@ -206,7 +218,9 @@ class Chua(Function):
     """Parameters used to define describing the function :math:`f`."""
 
     @override
-    def source(self, t: float, y: Array) -> Array:
+    def source(
+        self, t: float, y: Array1D[np.floating[Any]]
+    ) -> Array1D[np.floating[Any]]:
         m0, m1 = self.m
         fx = m1 * y[0] + 0.5 * (m0 - m1) * (abs(y[0] + 1) - abs(y[0] - 1))
 
@@ -217,7 +231,9 @@ class Chua(Function):
         ])
 
     @override
-    def source_jac(self, t: float, y: Array) -> Array:
+    def source_jac(
+        self, t: float, y: Array1D[np.floating[Any]]
+    ) -> Array2D[np.floating[Any]]:
         m0, m1 = self.m
         df = m0 if abs(y[0]) < 1.0 else m1
 
@@ -299,7 +315,9 @@ class CellularNeuralNetwork3(Function):
     """Parameter for the CNN system."""
 
     @override
-    def source(self, t: float, y: Array) -> Array:
+    def source(
+        self, t: float, y: Array1D[np.floating[Any]]
+    ) -> Array1D[np.floating[Any]]:
         f = (abs(y + 1) - abs(y - 1)) / 2.0
         p, r, s = self.p, self.r, self.s
         return np.array([
@@ -309,7 +327,9 @@ class CellularNeuralNetwork3(Function):
         ])
 
     @override
-    def source_jac(self, t: float, y: Array) -> Array:
+    def source_jac(
+        self, t: float, y: Array1D[np.floating[Any]]
+    ) -> Array2D[np.floating[Any]]:
         df = np.where((y >= -1.0) & (y <= 1.0), 1, 0)
         p, r, s = self.p, self.r, self.s
         return np.array(
@@ -352,7 +372,9 @@ class Duffing(Function):
     """Angular velocity of the forcing."""
 
     @override
-    def source(self, t: float, y: Array) -> Array:
+    def source(
+        self, t: float, y: Array1D[np.floating[Any]]
+    ) -> Array1D[np.floating[Any]]:
         f = self.amplitude * np.cos(self.omega * t)
         return np.array([
             y[1],
@@ -360,7 +382,9 @@ class Duffing(Function):
         ])
 
     @override
-    def source_jac(self, t: float, y: Array) -> Array:
+    def source_jac(
+        self, t: float, y: Array1D[np.floating[Any]]
+    ) -> Array2D[np.floating[Any]]:
         return np.array([[0, 1], [1 - 3 * y[0], -self.alpha]])
 
 
@@ -410,7 +434,9 @@ class FitzHughNagumo(Function):
     """
 
     @override
-    def source(self, t: float, y: Array) -> Array:
+    def source(
+        self, t: float, y: Array1D[np.floating[Any]]
+    ) -> Array1D[np.floating[Any]]:
         r, c, d = self.r, self.c, self.d
         return np.array([
             y[0] - y[0] ** 3 / 3 - y[1] + self.current,
@@ -418,7 +444,9 @@ class FitzHughNagumo(Function):
         ])
 
     @override
-    def source_jac(self, t: float, y: Array) -> Array:
+    def source_jac(
+        self, t: float, y: Array1D[np.floating[Any]]
+    ) -> Array2D[np.floating[Any]]:
         r, _, d = self.r, self.c, self.d
         return np.array([
             [1.0 - y[0] ** 2, -1.0],
@@ -539,7 +567,9 @@ class FitzHughRinzel(Function):
     """Parameters in the FitzHugh-Rinzel system."""
 
     @override
-    def source(self, t: float, y: Array) -> Array:
+    def source(
+        self, t: float, y: Array1D[np.floating[Any]]
+    ) -> Array1D[np.floating[Any]]:
         I, a, b, c, d, delta, mu = self.p  # ruff:ignore[ambiguous-variable-name]
 
         return np.array([
@@ -549,7 +579,9 @@ class FitzHughRinzel(Function):
         ])
 
     @override
-    def source_jac(self, t: float, y: Array) -> Array:
+    def source_jac(
+        self, t: float, y: Array1D[np.floating[Any]]
+    ) -> Array2D[np.floating[Any]]:
         _, _, b, _, d, delta, mu = self.p
         return np.array([
             [1.0 - y[0] ** 2, -1.0, 1.0],
@@ -600,7 +632,9 @@ class GenesioTesi(Function):
                 )
 
     @override
-    def source(self, t: float, y: Array) -> Array:
+    def source(
+        self, t: float, y: Array1D[np.floating[Any]]
+    ) -> Array1D[np.floating[Any]]:
         beta1, beta2, beta3, beta4 = self.beta
         return np.array([
             y[1],
@@ -609,7 +643,9 @@ class GenesioTesi(Function):
         ])
 
     @override
-    def source_jac(self, t: float, y: Array) -> Array:
+    def source_jac(
+        self, t: float, y: Array1D[np.floating[Any]]
+    ) -> Array2D[np.floating[Any]]:
         beta1, beta2, beta3, beta4 = self.beta
         return np.array([
             [0, 1, 0],
@@ -684,14 +720,18 @@ class HindmarshRose2(Function):
         return float(x0)
 
     @override
-    def source(self, t: float, y: Array) -> Array:
+    def source(
+        self, t: float, y: Array1D[np.floating[Any]]
+    ) -> Array1D[np.floating[Any]]:
         return np.array([
             y[1] - self.a * y[0] ** 3 + self.b * y[0] ** 2 + self.current,
             self.c - self.d * y[0] ** 2 - y[1],
         ])
 
     @override
-    def source_jac(self, t: float, y: Array) -> Array:
+    def source_jac(
+        self, t: float, y: Array1D[np.floating[Any]]
+    ) -> Array2D[np.floating[Any]]:
         return np.array([
             [-3.0 * self.a * y[0] ** 2 + 2.0 * self.b * y[0], 1.0],
             [-2.0 * self.d * y[0], -1.0],
@@ -737,7 +777,9 @@ class HindmarshRose3(HindmarshRose2):
                 raise ValueError(f"Parameter 's' must be positive: {self.s}")
 
     @override
-    def source(self, t: float, y: Array) -> Array:
+    def source(
+        self, t: float, y: Array1D[np.floating[Any]]
+    ) -> Array1D[np.floating[Any]]:
         return np.array([
             y[1] - self.a * y[0] ** 3 + self.b * y[0] ** 2 - y[2] + self.current,
             self.c - self.d * y[0] ** 2 - y[1],
@@ -745,7 +787,9 @@ class HindmarshRose3(HindmarshRose2):
         ])
 
     @override
-    def source_jac(self, t: float, y: Array) -> Array:
+    def source_jac(
+        self, t: float, y: Array1D[np.floating[Any]]
+    ) -> Array2D[np.floating[Any]]:
         return np.array([
             [-3.0 * self.a * y[0] ** 2 + 2.0 * self.b * y[0], 1.0, -1.0],
             [-2.0 * self.d * y[0], -1.0, 0.0],
@@ -819,7 +863,9 @@ class HindmarshRose4(HindmarshRose3):
                 raise ValueError(f"Parameter 'p' should be positive: {self.p}")
 
     @override
-    def source(self, t: float, y: Array) -> Array:
+    def source(
+        self, t: float, y: Array1D[np.floating[Any]]
+    ) -> Array1D[np.floating[Any]]:
         return np.array([
             y[1] - self.a * y[0] ** 3 + self.b * y[0] ** 2 - y[2] + self.current,
             self.c - self.d * y[0] ** 2 - y[1] - self.e * y[3],
@@ -828,7 +874,9 @@ class HindmarshRose4(HindmarshRose3):
         ])
 
     @override
-    def source_jac(self, t: float, y: Array) -> Array:
+    def source_jac(
+        self, t: float, y: Array1D[np.floating[Any]]
+    ) -> Array2D[np.floating[Any]]:
         return np.array([
             [-3.0 * self.a * y[0] ** 2 + 2.0 * self.b * y[0], 1.0, -1.0, 0.0],
             [-2.0 * self.d * y[0], -1.0, 0.0, -self.e],
@@ -887,7 +935,7 @@ class HodgkinHuxleyParameter(ABC):
             if self.g_L <= 0.0:
                 raise ValueError(f"Conductance 'g_L' must be positive: {self.g_L}")
 
-    def get_steady_state(self, V0: float) -> tuple[float, float, float]:
+    def get_steady_state(self, V0: Float) -> tuple[Float, Float, Float]:
         r"""For each variable, the steady state is achieved with
 
         .. math::
@@ -905,11 +953,15 @@ class HodgkinHuxleyParameter(ABC):
         )
 
     @overload
-    def alpha(self, V: float) -> tuple[float, float, float]:
+    def alpha(self, V: Float) -> tuple[Float, Float, Float]:
         pass
 
     @overload
-    def alpha(self, V: Array) -> tuple[Array, Array, Array]:
+    def alpha(
+        self, V: Array1D[np.floating[Any]]
+    ) -> tuple[
+        Array1D[np.floating[Any]], Array1D[np.floating[Any]], Array1D[np.floating[Any]]
+    ]:
         pass
 
     @abstractmethod
@@ -917,11 +969,15 @@ class HodgkinHuxleyParameter(ABC):
         r"""Rate function for all variables."""
 
     @overload
-    def beta(self, V: float) -> tuple[float, float, float]:
+    def beta(self, V: Float) -> tuple[Float, Float, Float]:
         pass
 
     @overload
-    def beta(self, V: Array) -> tuple[Array, Array, Array]:
+    def beta(
+        self, V: Array1D[np.floating[Any]]
+    ) -> tuple[
+        Array1D[np.floating[Any]], Array1D[np.floating[Any]], Array1D[np.floating[Any]]
+    ]:
         pass
 
     @abstractmethod
@@ -929,11 +985,11 @@ class HodgkinHuxleyParameter(ABC):
         r"""Rate function for all variables."""
 
     @abstractmethod
-    def alpha_derivative(self, V: float) -> tuple[float, float, float]:
+    def alpha_derivative(self, V: Float) -> tuple[Float, Float, Float]:
         r"""Derivative of the rate function for all variables."""
 
     @abstractmethod
-    def beta_derivative(self, V: float) -> tuple[float, float, float]:
+    def beta_derivative(self, V: Float) -> tuple[Float, Float, Float]:
         r"""Derivative of the rate function for all variables."""
 
     @classmethod
@@ -1003,7 +1059,7 @@ class StandardHodgkinHuxleyParameter(HodgkinHuxleyParameter):
         )
 
     @override
-    def alpha_derivative(self, V: float) -> tuple[float, float, float]:
+    def alpha_derivative(self, V: Float) -> tuple[Float, Float, Float]:
         an, am, ah = self.a
         An, Am, Ah = self.Ap
         Sn, Sm, Sh = self.Ai
@@ -1031,7 +1087,7 @@ class StandardHodgkinHuxleyParameter(HodgkinHuxleyParameter):
         )
 
     @override
-    def beta_derivative(self, V: float) -> tuple[float, float, float]:
+    def beta_derivative(self, V: Float) -> tuple[Float, Float, Float]:
         bn, bm, bh = self.b
         Bn, Bm, Bh = self.Bp
         Sn, Sm, Sh = self.Bi
@@ -1117,7 +1173,9 @@ class HodgkinHuxley(Function):
     """Parameters for the Hodgkin-Huxley model."""
 
     @override
-    def source(self, t: float, y: Array) -> Array:
+    def source(
+        self, t: float, y: Array1D[np.floating[Any]]
+    ) -> Array1D[np.floating[Any]]:
         g_Na, g_K, g_L = self.p.g_Na, self.p.g_K, self.p.g_L
         V_Na, V_K, V_L = self.p.V_Na, self.p.V_K, self.p.V_L
         Iext, C = self.p.current, self.p.C
@@ -1139,7 +1197,9 @@ class HodgkinHuxley(Function):
         ])
 
     @override
-    def source_jac(self, t: float, y: Array) -> Array:
+    def source_jac(
+        self, t: float, y: Array1D[np.floating[Any]]
+    ) -> Array2D[np.floating[Any]]:
         g_Na, g_K, g_L = self.p.g_Na, self.p.g_K, self.p.g_L
         V_Na, V_K = self.p.V_Na, self.p.V_K
         C = self.p.C
@@ -1192,7 +1252,9 @@ class Labyrinth(Function):
     """Parameter in the Labyrinth system."""
 
     @override
-    def source(self, t: float, y: Array) -> Array:
+    def source(
+        self, t: float, y: Array1D[np.floating[Any]]
+    ) -> Array1D[np.floating[Any]]:
         b = self.b
         return np.array([
             np.sin(y[1]) - b * y[0],
@@ -1201,7 +1263,9 @@ class Labyrinth(Function):
         ])
 
     @override
-    def source_jac(self, t: float, y: Array) -> Array:
+    def source_jac(
+        self, t: float, y: Array1D[np.floating[Any]]
+    ) -> Array2D[np.floating[Any]]:
         b = self.b
         return np.array([
             [-b, np.cos(y[1]), 0],
@@ -1261,7 +1325,9 @@ class Lorenz(Function):
                 raise ValueError(f"Parameter 'beta' must be positive: {self.beta}")
 
     @override
-    def source(self, t: float, y: Array) -> Array:
+    def source(
+        self, t: float, y: Array1D[np.floating[Any]]
+    ) -> Array1D[np.floating[Any]]:
         return np.array([
             self.sigma * (y[1] - y[0]),
             y[0] * (self.rho - y[2]) - y[1],
@@ -1269,7 +1335,9 @@ class Lorenz(Function):
         ])
 
     @override
-    def source_jac(self, t: float, y: Array) -> Array:
+    def source_jac(
+        self, t: float, y: Array1D[np.floating[Any]]
+    ) -> Array2D[np.floating[Any]]:
         return np.array([
             [-self.sigma, self.sigma, 0],
             [self.rho - y[2], -1, -y[0]],
@@ -1315,7 +1383,9 @@ class Lorenz84(Function):
     """Parameter in the Lorenz-84 system."""
 
     @override
-    def source(self, t: float, y: Array) -> Array:
+    def source(
+        self, t: float, y: Array1D[np.floating[Any]]
+    ) -> Array1D[np.floating[Any]]:
         return np.array([
             -(y[1] ** 2) - y[2] ** 2 - self.a * y[0] + self.a * self.F,
             y[0] * y[1] - self.b * y[0] * y[2] - y[1] + self.G,
@@ -1323,7 +1393,9 @@ class Lorenz84(Function):
         ])
 
     @override
-    def source_jac(self, t: float, y: Array) -> Array:
+    def source_jac(
+        self, t: float, y: Array1D[np.floating[Any]]
+    ) -> Array2D[np.floating[Any]]:
         return np.array([
             [-self.a, -2.0 * y[1], -2.0 * y[2]],
             [y[1] - self.b * y[2], y[0] - 1.0, -self.b * y[0]],
@@ -1395,14 +1467,18 @@ class LotkaVolterra2(Function):
                 raise ValueError(f"'r' must be positive: {self.r}")
 
     @override
-    def source(self, t: float, y: Array) -> Array:
+    def source(
+        self, t: float, y: Array1D[np.floating[Any]]
+    ) -> Array1D[np.floating[Any]]:
         return np.array([
             y[0] * (self.alpha - self.r * y[0] - self.beta * y[1]),
             -y[1] * (self.gamma - self.delta * y[0]),
         ])
 
     @override
-    def source_jac(self, t: float, y: Array) -> Array:
+    def source_jac(
+        self, t: float, y: Array1D[np.floating[Any]]
+    ) -> Array2D[np.floating[Any]]:
         return np.array(
             [
                 [self.alpha - 2 * self.r * y[0] - self.beta * y[1], -self.beta * y[0]],
@@ -1448,7 +1524,9 @@ class LotkaVolterra3(Function):
     """Parameter in the Lotka-Volterra system."""
 
     @override
-    def source(self, t: float, y: Array) -> Array:
+    def source(
+        self, t: float, y: Array1D[np.floating[Any]]
+    ) -> Array1D[np.floating[Any]]:
         a, b, c, d, e = self.a, self.b, self.c, self.d, self.e
         p, s = self.p, self.s
         return np.array([
@@ -1458,7 +1536,9 @@ class LotkaVolterra3(Function):
         ])
 
     @override
-    def source_jac(self, t: float, y: Array) -> Array:
+    def source_jac(
+        self, t: float, y: Array1D[np.floating[Any]]
+    ) -> Array2D[np.floating[Any]]:
         a, b, c, d, e = self.a, self.b, self.c, self.d, self.e
         p, s = self.p, self.s
         return np.array(
@@ -1512,7 +1592,9 @@ class Liu(Function):
     """Parameter in the Liu system."""
 
     @override
-    def source(self, t: float, y: Array) -> Array:
+    def source(
+        self, t: float, y: Array1D[np.floating[Any]]
+    ) -> Array1D[np.floating[Any]]:
         return np.array([
             -self.a * y[0] - self.e * y[1] ** 2,
             self.b * y[1] - self.k * y[0] * y[2],
@@ -1520,7 +1602,9 @@ class Liu(Function):
         ])
 
     @override
-    def source_jac(self, t: float, y: Array) -> Array:
+    def source_jac(
+        self, t: float, y: Array1D[np.floating[Any]]
+    ) -> Array2D[np.floating[Any]]:
         return np.array([
             [-self.a, -2.0 * self.e * y[1], 0.0],
             [-self.k * y[2], self.b, -self.k * y[0]],
@@ -1561,7 +1645,9 @@ class Lu(Function):
     """Parameter in the Lu system."""
 
     @override
-    def source(self, t: float, y: Array) -> Array:
+    def source(
+        self, t: float, y: Array1D[np.floating[Any]]
+    ) -> Array1D[np.floating[Any]]:
         return np.array([
             self.a * (y[1] - y[0]),
             -y[0] * y[2] + self.c * y[1],
@@ -1569,7 +1655,9 @@ class Lu(Function):
         ])
 
     @override
-    def source_jac(self, t: float, y: Array) -> Array:
+    def source_jac(
+        self, t: float, y: Array1D[np.floating[Any]]
+    ) -> Array2D[np.floating[Any]]:
         return np.array([
             [-self.a, self.a, 0.0],
             [-y[2], self.c, -y[0]],
@@ -1622,7 +1710,9 @@ class MaChen(Function):
                 raise ValueError(f"'c' must be positive: {self.c}")
 
     @override
-    def source(self, t: float, y: Array) -> Array:
+    def source(
+        self, t: float, y: Array1D[np.floating[Any]]
+    ) -> Array1D[np.floating[Any]]:
         return np.array([
             y[2] + (y[1] - self.a) * y[0],
             1.0 - self.b * y[1] - y[0] ** 2,
@@ -1630,7 +1720,9 @@ class MaChen(Function):
         ])
 
     @override
-    def source_jac(self, t: float, y: Array) -> Array:
+    def source_jac(
+        self, t: float, y: Array1D[np.floating[Any]]
+    ) -> Array2D[np.floating[Any]]:
         return np.array([
             [y[1] - self.a, y[0], 1.0],
             [2.0 * y[0], -self.b, 0.0],
@@ -1690,26 +1782,26 @@ class MorrisLecarParameter(ABC):
                 raise ValueError(f"Conductance 'g_L' must be positive: {self.g_L}")
 
     @abstractmethod
-    def m_inf(self, V: float) -> float:
+    def m_inf(self, V: Float) -> Float:
         r"""Modulation of the :math:`g_{\mathrm{Ca}}` conductance."""
 
-    def m_inf_derivative(self, V: float) -> float:
+    def m_inf_derivative(self, V: Float) -> Float:
         r"""Derivative of :math:`m_\infty`."""
         raise NotImplementedError
 
     @abstractmethod
-    def w_inf(self, V: float) -> float:
+    def w_inf(self, V: Float) -> Float:
         r"""Modulation of the :math:`g_{\mathrm{K}}` conductance."""
 
-    def w_inf_derivative(self, V: float) -> float:
+    def w_inf_derivative(self, V: Float) -> Float:
         r"""Derivative of :math:`w_\infty`."""
         raise NotImplementedError
 
     @abstractmethod
-    def tau_w(self, V: float) -> float:
+    def tau_w(self, V: Float) -> Float:
         r"""Modulation of the time scale of the activation variable :math:`w`."""
 
-    def tau_w_derivative(self, V: float) -> float:
+    def tau_w_derivative(self, V: Float) -> Float:
         r"""Derivative of :math:`\tau_w`."""
         raise NotImplementedError
 
@@ -1744,32 +1836,32 @@ class StandardMorrisLecarParameter(MorrisLecarParameter):
                 raise ValueError(f"Frequency 'phi' must be in [0, 1]: {self.phi}")
 
     @override
-    def m_inf(self, V: float) -> float:
+    def m_inf(self, V: Float) -> Float:
         V = (V - self.vinf[0]) / self.vinf[1]
         return (1.0 + np.tanh(V)) / 2.0
 
     @override
-    def m_inf_derivative(self, V: float) -> float:
+    def m_inf_derivative(self, V: Float) -> Float:
         V = (V - self.vinf[0]) / self.vinf[1]
         return 1.0 / np.cosh(V) ** 2 / (2.0 * self.vinf[1])
 
     @override
-    def w_inf(self, V: float) -> float:
+    def w_inf(self, V: Float) -> Float:
         V = (V - self.vinf[2]) / self.vinf[3]
         return (1.0 + np.tanh(V)) / 2.0
 
     @override
-    def w_inf_derivative(self, V: float) -> float:
+    def w_inf_derivative(self, V: Float) -> Float:
         V = (V - self.vinf[2]) / self.vinf[3]
         return 1.0 / np.cosh(V) ** 2 / (2.0 * self.vinf[3])
 
     @override
-    def tau_w(self, V: float) -> float:
+    def tau_w(self, V: Float) -> Float:
         V = (V - self.vinf[2]) / self.vinf[3]
         return 1.0 / (self.phi * np.cosh(V / 2.0))
 
     @override
-    def tau_w_derivative(self, V: float) -> float:
+    def tau_w_derivative(self, V: Float) -> Float:
         V = (V - self.vinf[2]) / self.vinf[3]
         return (
             -2.0 / (self.phi * self.vinf[3]) * np.sinh(V / 2.0) ** 3 / np.sinh(V) ** 2
@@ -1814,7 +1906,9 @@ class MorrisLecar(Function):
     """Parameters for the Morris-Lecar system."""
 
     @override
-    def source(self, t: float, y: Array) -> Array:
+    def source(
+        self, t: float, y: Array1D[np.floating[Any]]
+    ) -> Array1D[np.floating[Any]]:
         p = self.p
         g_Ca = p.g_Ca / p.C
         g_K = p.g_K / p.C
@@ -1834,7 +1928,9 @@ class MorrisLecar(Function):
         ])
 
     @override
-    def source_jac(self, t: float, y: Array) -> Array:
+    def source_jac(
+        self, t: float, y: Array1D[np.floating[Any]]
+    ) -> Array2D[np.floating[Any]]:
         p = self.p
         g_Ca = p.g_Ca / p.C
         g_K = p.g_K / p.C
@@ -1884,7 +1980,9 @@ class NewtonLeipnik(Function):
     """Parameter for the Newton-Leipnik system."""
 
     @override
-    def source(self, t: float, y: Array) -> Array:
+    def source(
+        self, t: float, y: Array1D[np.floating[Any]]
+    ) -> Array1D[np.floating[Any]]:
         return np.array([
             -self.a * y[0] + y[1] + 10.0 * y[1] * y[2],
             -y[0] - 0.4 * y[1] + 5.0 * y[0] * y[2],
@@ -1892,7 +1990,9 @@ class NewtonLeipnik(Function):
         ])
 
     @override
-    def source_jac(self, t: float, y: Array) -> Array:
+    def source_jac(
+        self, t: float, y: Array1D[np.floating[Any]]
+    ) -> Array2D[np.floating[Any]]:
         return np.array([
             [-self.a, 1.0 + 10.0 * y[2], 10.0 * y[1]],
             [-1.0 + 5.0 * y[2], -0.4, 5.0 * y[0]],
@@ -1937,7 +2037,9 @@ class Qi(Function):
     """Parameter in the Qi system."""
 
     @override
-    def source(self, t: float, y: Array) -> Array:
+    def source(
+        self, t: float, y: Array1D[np.floating[Any]]
+    ) -> Array1D[np.floating[Any]]:
         return np.array([
             self.a * (y[1] - y[0]) + y[1] * y[2],
             self.c * y[0] - y[1] - y[0] * y[2],
@@ -1945,7 +2047,9 @@ class Qi(Function):
         ])
 
     @override
-    def source_jac(self, t: float, y: Array) -> Array:
+    def source_jac(
+        self, t: float, y: Array1D[np.floating[Any]]
+    ) -> Array2D[np.floating[Any]]:
         return np.array([
             [-self.a, self.a + y[2], y[1]],
             [self.c - y[2], -1.0, -y[0]],
@@ -1984,7 +2088,9 @@ class Rossler(Function):
     """Parameter in the Rössler system."""
 
     @override
-    def source(self, t: float, y: Array) -> Array:
+    def source(
+        self, t: float, y: Array1D[np.floating[Any]]
+    ) -> Array1D[np.floating[Any]]:
         return np.array([
             -y[1] - y[2],
             y[0] + self.a * y[1],
@@ -1992,7 +2098,9 @@ class Rossler(Function):
         ])
 
     @override
-    def source_jac(self, t: float, y: Array) -> Array:
+    def source_jac(
+        self, t: float, y: Array1D[np.floating[Any]]
+    ) -> Array2D[np.floating[Any]]:
         return np.array([
             [0, -1.0, -1.0],
             [1.0, self.a, 0.0],
@@ -2036,12 +2144,16 @@ class VanDerPol(Function):
                 raise ValueError(f"'mu' must be positive: {self.mu}")
 
     @override
-    def source(self, t: float, y: Array) -> Array:
+    def source(
+        self, t: float, y: Array1D[np.floating[Any]]
+    ) -> Array1D[np.floating[Any]]:
         f = self.amplitude * np.cos(self.omega * t)
         return np.array([y[1], self.mu * (1.0 - y[0] ** 2) * y[1] - y[0] + f])
 
     @override
-    def source_jac(self, t: float, y: Array) -> Array:
+    def source_jac(
+        self, t: float, y: Array1D[np.floating[Any]]
+    ) -> Array2D[np.floating[Any]]:
         return np.array([
             [0.0, 1.0],
             [-2.0 * self.mu * y[0] * y[1] - 1.0, self.mu * (1.0 - y[0] ** 2)],
@@ -2079,7 +2191,9 @@ class Volta(Function):
     """Parameter in the Volta system."""
 
     @override
-    def source(self, t: float, y: Array) -> Array:
+    def source(
+        self, t: float, y: Array1D[np.floating[Any]]
+    ) -> Array1D[np.floating[Any]]:
         return np.array([
             -y[0] - self.a * y[1] - y[1] * y[2],
             -y[1] - self.b * y[0] - y[0] * y[2],
@@ -2087,7 +2201,9 @@ class Volta(Function):
         ])
 
     @override
-    def source_jac(self, t: float, y: Array) -> Array:
+    def source_jac(
+        self, t: float, y: Array1D[np.floating[Any]]
+    ) -> Array2D[np.floating[Any]]:
         return np.array([
             [-1.0, -self.a - y[2], -y[1]],
             [-self.b - y[2], -1.0, -y[0]],

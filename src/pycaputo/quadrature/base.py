@@ -6,12 +6,14 @@ from __future__ import annotations
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from functools import singledispatch
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
+    import numpy as np
+
     from pycaputo.derivatives import FractionalOperator
     from pycaputo.grid import Points
-    from pycaputo.typing import Array, ArrayOrScalarFunction
+    from pycaputo.typing import Array1D, ArrayOrScalarFunction
 
 
 @dataclass(frozen=True)
@@ -30,7 +32,9 @@ class QuadratureMethod(ABC):
 
 
 @singledispatch
-def quad(m: QuadratureMethod, f: ArrayOrScalarFunction, p: Points) -> Array:
+def quad(
+    m: QuadratureMethod, f: ArrayOrScalarFunction, p: Points
+) -> Array1D[np.floating[Any]]:
     """Evaluate the fractional integral of *f* at *p* using method *m*.
 
     :arg m: method used to evaluate the integral.

@@ -6,14 +6,14 @@ from __future__ import annotations
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from functools import singledispatch
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
 if TYPE_CHECKING:
     from pycaputo.derivatives import FractionalOperator
     from pycaputo.grid import Points
-    from pycaputo.typing import Array, ArrayOrScalarFunction, Scalar
+    from pycaputo.typing import Array1D, Array2D, ArrayOrScalarFunction, Scalar
 
 
 class FunctionCallableError(TypeError):
@@ -42,7 +42,9 @@ class DerivativeMethod(ABC):
 
 
 @singledispatch
-def quadrature_weights(m: DerivativeMethod, p: Points, n: int) -> Array:
+def quadrature_weights(
+    m: DerivativeMethod, p: Points, n: int
+) -> Array1D[np.floating[Any]]:
     r"""Evaluate the quadrature weights for the method *m* with points *p*.
 
     In general, a fractional operator is an integral operator that we can write
@@ -79,7 +81,7 @@ def quadrature_weights(m: DerivativeMethod, p: Points, n: int) -> Array:
 
 
 @singledispatch
-def differentiation_matrix(m: DerivativeMethod, p: Points) -> Array:
+def differentiation_matrix(m: DerivativeMethod, p: Points) -> Array2D[np.floating[Any]]:
     """Evaluate the differentiation matrix for the method *m* at points *p*.
 
     Without additional knowledge, the value of the derivative at *p.a* is not
@@ -138,7 +140,9 @@ def diffs(m: DerivativeMethod, f: ArrayOrScalarFunction, p: Points, n: int) -> S
 
 
 @singledispatch
-def diff(m: DerivativeMethod, f: ArrayOrScalarFunction, p: Points) -> Array:
+def diff(
+    m: DerivativeMethod, f: ArrayOrScalarFunction, p: Points
+) -> Array1D[np.floating[Any]]:
     """Evaluate the fractional derivative of *f* at *p* using method *m*.
 
     By default, this function is implemented in terms of :func:`diffs`.

@@ -5,13 +5,13 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, override
+from typing import TYPE_CHECKING, Any, override
 
 import numpy as np
 
 if TYPE_CHECKING:
     from pycaputo.derivatives import FractionalOperator
-    from pycaputo.typing import Array
+    from pycaputo.typing import Array1D, Array2D
 
 
 @dataclass(frozen=True)
@@ -27,11 +27,15 @@ class Function(ABC):
     """
 
     @abstractmethod
-    def source(self, t: float, y: Array) -> Array:
+    def source(
+        self, t: float, y: Array1D[np.floating[Any]]
+    ) -> Array1D[np.floating[Any]]:
         """Evaluates the right-hand side of the fractional equation."""
 
     @abstractmethod
-    def source_jac(self, t: float, y: Array) -> Array:
+    def source_jac(
+        self, t: float, y: Array1D[np.floating[Any]]
+    ) -> Array2D[np.floating[Any]]:
         """Evaluates the Jacobian of :meth:`source` with respect to *y*."""
 
 
@@ -48,11 +52,15 @@ class Solution(Function):
     subclass of :class:`Function` and can also be used to define the equation.
     """
 
-    def __call__(self, t: float | Array) -> Array:
+    def __call__(
+        self, t: float | Array1D[np.floating[Any]]
+    ) -> Array1D[np.floating[Any]]:
         return self.function(t)
 
     @abstractmethod
-    def function(self, t: float | Array) -> Array:
+    def function(
+        self, t: float | Array1D[np.floating[Any]]
+    ) -> Array1D[np.floating[Any]]:
         """Evaluates the reference solution at *t*.
 
         :returns: an array of shape ``(n, d)``, where *n* is the size of *t*
@@ -60,7 +68,9 @@ class Solution(Function):
         """
 
     @abstractmethod
-    def derivative(self, t: float | Array) -> Array:
+    def derivative(
+        self, t: float | Array1D[np.floating[Any]]
+    ) -> Array1D[np.floating[Any]]:
         """Evaluates the fractional derivative of the reference solution at *t*.
 
         :returns: an array of shape ``(n, d)``, where *n* is the size of *t*
@@ -94,9 +104,9 @@ class Monomial(Solution):
     d: FractionalOperator
     """The fractional operator used in the fractional differential equation."""
 
-    Yv: Array
+    Yv: Array1D[np.floating[Any]]
     """Coefficient array for the reference solution."""
-    nu: Array
+    nu: Array1D[np.floating[Any]]
     """Powers of the monomials in the reference solution."""
 
     t0: float
@@ -113,7 +123,7 @@ class Monomial(Solution):
         def __post_init__(self) -> None:
             if self.Yv.size != self.nu.size:
                 raise ValueError(
-                    "Array size mismatch between 'Yv' and 'nu': "
+                    "array size mismatch between 'Yv' and 'nu': "
                     f"{self.Yv.shape} and {self.nu.shape}"
                 )
 
@@ -124,23 +134,29 @@ class Monomial(Solution):
                 raise ValueError(f"'beta' must be positive: {self.beta}")
 
     @override
-    def function(self, t: float | Array) -> Array:
+    def function(
+        self, t: float | Array1D[np.floating[Any]]
+    ) -> Array1D[np.floating[Any]]:
         result = np.sum(self.Yv * (t - self.t0) ** self.nu)
         return np.array([result])
 
     @override
-    def derivative(self, t: float | Array) -> Array:
+    def derivative(
+        self, t: float | Array1D[np.floating[Any]]
+    ) -> Array1D[np.floating[Any]]:
         from pycaputo.special import pow_derivative
 
         result = np.sum([
-            self.Yv[i] * pow_derivative(self.d, t, t0=self.t0, omega=self.nu[i])
+            self.Yv[i] * pow_derivative(self.d, t, t0=self.t0, omega=float(self.nu[i]))
             for i in range(self.nu.size)
         ])
 
         return np.array([result])
 
     @override
-    def source(self, t: float, y: Array) -> Array:
+    def source(
+        self, t: float, y: Array1D[np.floating[Any]]
+    ) -> Array1D[np.floating[Any]]:
         if self.c == 0:
             dy_ref = self.derivative(t)
             result = dy_ref
@@ -152,12 +168,14 @@ class Monomial(Solution):
         return np.array(result)
 
     @override
-    def source_jac(self, t: float, y: Array) -> Array:
+    def source_jac(
+        self, t: float, y: Array1D[np.floating[Any]]
+    ) -> Array2D[np.floating[Any]]:
         if self.c == 0:
-            return np.zeros_like(y)
+            return np.zeros((y.size, y.size), dtype=y.dtype)
 
         result = -self.c * self.beta * y ** (self.beta - 1.0)
-        return result
+        return np.diag(result)
 
     @classmethod
     def random(
@@ -270,25 +288,33 @@ class Sine(Solution):
     """Nonlinear forcing term power."""
 
     @override
-    def function(self, t: float | Array) -> Array:
+    def function(
+        self, t: float | Array1D[np.floating[Any]]
+    ) -> Array1D[np.floating[Any]]:
         return np.array([np.sin(t)]).T
 
     @override
-    def derivative(self, t: float | Array) -> Array:
+    def derivative(
+        self, t: float | Array1D[np.floating[Any]]
+    ) -> Array1D[np.floating[Any]]:
         from pycaputo.special import sin_derivative
 
         result = sin_derivative(self.d, t, t0=self.t0, omega=1.0)
-        return np.array([result])
+        return np.array([result])  # ty: ignore[invalid-explicit-return]
 
     @override
-    def source(self, t: float, y: Array) -> Array:
+    def source(
+        self, t: float, y: Array1D[np.floating[Any]]
+    ) -> Array1D[np.floating[Any]]:
         f = self.derivative(t)
         yref = self.function(t)
 
         return f + self.zeta * (yref**self.beta - y**self.beta)
 
     @override
-    def source_jac(self, t: float, y: Array) -> Array:
+    def source_jac(
+        self, t: float, y: Array1D[np.floating[Any]]
+    ) -> Array2D[np.floating[Any]]:
         if self.beta == 1:
             dy = np.full_like(y, -self.zeta)
         else:

@@ -7,12 +7,12 @@ import logging
 import math
 from dataclasses import dataclass
 from functools import cached_property
-from typing import TYPE_CHECKING, override
+from typing import TYPE_CHECKING, Any, override
 
 import numpy as np
 
 from pycaputo.derivatives import RiemannLiouvilleDerivative, Side
-from pycaputo.typing import Array, ArrayOrScalarFunction, Scalar, is_scalar_function
+from pycaputo.typing import Array1D, ArrayOrScalarFunction, Scalar, is_scalar_function
 
 from . import caputo
 from .base import DerivativeMethod, diff, diffs, quadrature_weights
@@ -105,7 +105,9 @@ class L2C(RiemannLiouvilleFromCaputoMethod):
         return caputo.L2C(self.alpha)
 
 
-def _rl_d1_boundary_coefficients(x: Array) -> Array:
+def _rl_d1_boundary_coefficients(
+    x: Array1D[np.floating[Any]],
+) -> Array1D[np.floating[Any]]:
     # NOTE: this is a 3rd order approximation of the derivative at f(a)
     # that works on non-uniform grids too (derived by Mathematica)
 
@@ -120,9 +122,9 @@ def _rl_d1_boundary_coefficients(x: Array) -> Array:
 
 def _rl_correction_weights(
     m: RiemannLiouvilleFromCaputoMethod,
-    x: Array,
+    x: Array1D[np.floating[Any]],
     n: int,
-) -> Array:
+) -> Array1D[np.floating[Any]]:
     xn = x[n]
     alpha = m.alpha
     w0 = 1.0 / (xn - x[0]) ** alpha / math.gamma(1 - alpha)
@@ -142,7 +144,11 @@ def _rl_correction_weights(
     return w
 
 
-def _rl_correction(m: RiemannLiouvilleFromCaputoMethod, x: Array, fx: Array) -> Array:
+def _rl_correction(
+    m: RiemannLiouvilleFromCaputoMethod,
+    x: Array1D[np.floating[Any]],
+    fx: Array1D[np.floating[Any]],
+) -> Array1D[np.floating[Any]]:
     alpha = m.alpha
     df = fx[0] / (x[1:] - x[0]) ** alpha / math.gamma(1 - alpha)
 
@@ -165,7 +171,7 @@ def _quadrature_weights_rl_from_caputo(
     m: RiemannLiouvilleFromCaputoMethod,
     p: Points,
     n: int,
-) -> Array:
+) -> Array1D[np.floating[Any]]:
     w = quadrature_weights(m.base, p, n)
 
     wc = _rl_correction_weights(m, p.x, n)
@@ -184,7 +190,7 @@ def _diffs_rl_from_caputo(
     n: int,
 ) -> Scalar:
     x = p.x
-    fx: Array = f(x[: n + 1]) if is_scalar_function(f) else f[: n + 1]
+    fx = f(x[: n + 1]) if is_scalar_function(f) else f[: n + 1]
 
     df = diffs(m.base, fx, p, n)
 
@@ -199,9 +205,9 @@ def _diff_rl_from_caputo(
     m: RiemannLiouvilleFromCaputoMethod,
     f: ArrayOrScalarFunction,
     p: Points,
-) -> Array:
+) -> Array1D[np.floating[Any]]:
     x = p.x
-    fx: Array = f(x) if is_scalar_function(f) else f
+    fx = f(x) if is_scalar_function(f) else f
 
     df = diff(m.base, fx, p)
     df[1:] += _rl_correction(m, p.x, fx)
