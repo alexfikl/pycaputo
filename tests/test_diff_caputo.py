@@ -638,7 +638,7 @@ def test_caputo_consistency(
                 "   value %.12e %.12e (ref %.12e) w shape %s",
                 df_from_weights,
                 df_from_diffs,
-                df_test(p.x[n], alpha=alpha),
+                df_test(p.x[n], alpha=alpha),  # ty: ignore[invalid-argument-type]
                 w.shape,
             )
 

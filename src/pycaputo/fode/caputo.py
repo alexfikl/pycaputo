@@ -83,8 +83,8 @@ def _quadrature_rectangular_weights[F: StateFunction](
     t: float,
     ts: Array1D[np.floating[Any]],
 ) -> Array2D[np.floating[Any]]:
-    alpha = cache.alpha
-    g1p = cache.g1p
+    alpha = cache.alpha.reshape(1, -1)
+    g1p = cache.g1p.reshape(1, -1)
 
     dt = (t - ts).reshape(-1, 1)
     omega = (dt[:-1] ** alpha - dt[1:] ** alpha) / g1p
@@ -164,8 +164,8 @@ def _quadrature_trapezoidal_extrapolate[F: StateFunction](
 def _quadrature_l1_weights(
     cache: L1Cache, t: float, ts: Array1D[np.floating[Any]]
 ) -> Array2D[np.floating[Any]]:
-    alpha = cache.alpha
-    g2m = cache.g2m
+    alpha = cache.alpha.reshape(1, -1)
+    g2m = cache.g2m.reshape(1, -1)
 
     s = (t - ts).reshape(-1, 1)
     dt = np.diff(ts).reshape(-1, 1)

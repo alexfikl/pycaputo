@@ -111,10 +111,13 @@ class Brusselator(Function):
 
     @override
     def source_jac(self, t: float, y: Array) -> Array:
-        return np.array([
-            [-(self.mu + 1) + 2 * y[0] * y[1], y[0] ** 2],
-            [self.mu - 2 * y[0] * y[1], -(y[0] ** 2)],
-        ])
+        return np.array(
+            [
+                [-(self.mu + 1) + 2 * y[0] * y[1], y[0] ** 2],
+                [self.mu - 2 * y[0] * y[1], -(y[0] ** 2)],
+            ],
+            dtype=y.dtype,
+        )
 
 
 # }}}
@@ -309,11 +312,14 @@ class CellularNeuralNetwork3(Function):
     def source_jac(self, t: float, y: Array) -> Array:
         df = np.where((y >= -1.0) & (y <= 1.0), 1, 0)
         p, r, s = self.p, self.r, self.s
-        return np.array([
-            [-1.0 + p[0] * df[0], -s * df[1], -s * df[2]],
-            [-s * df[0], -1.0 + p[1] * df[1], -r * df[2]],
-            [-s * df[0], r * df[1], -1.0 + p[2] * df[2]],
-        ])
+        return np.array(
+            [
+                [-1.0 + p[0] * df[0], -s * df[1], -s * df[2]],
+                [-s * df[0], -1.0 + p[1] * df[1], -r * df[2]],
+                [-s * df[0], r * df[1], -1.0 + p[2] * df[2]],
+            ],
+            dtype=y.dtype,
+        )
 
 
 # }}}
@@ -1143,17 +1149,20 @@ class HodgkinHuxley(Function):
         beta_n, beta_m, beta_h = self.p.beta(y[0])
         d_beta_n, d_beta_m, d_beta_h = self.p.beta_derivative(y[0])
 
-        return np.array([
+        return np.array(
             [
-                -(g_Na * y[2] ** 3 * y[3] + g_K * y[1] ** 4 + g_L) / C,
-                -4.0 * g_K * y[1] ** 3 * (y[0] - V_K) / C,
-                -3.0 * g_Na * y[2] ** 2 * y[3] * (y[0] - V_Na) / C,
-                -g_Na * y[2] ** 3 * (y[0] - V_Na) / C,
+                [
+                    -(g_Na * y[2] ** 3 * y[3] + g_K * y[1] ** 4 + g_L) / C,
+                    -4.0 * g_K * y[1] ** 3 * (y[0] - V_K) / C,
+                    -3.0 * g_Na * y[2] ** 2 * y[3] * (y[0] - V_Na) / C,
+                    -g_Na * y[2] ** 3 * (y[0] - V_Na) / C,
+                ],
+                [d_alpha_n * (1 - y[1]) - d_beta_n * y[1], -alpha_n - beta_n, 0, 0],
+                [d_alpha_m * (1 - y[2]) - d_beta_m * y[2], 0, -alpha_m - beta_m, 0],
+                [d_alpha_h * (1 - y[3]) - d_beta_h * y[3], 0, 0, -alpha_h - beta_h],
             ],
-            [d_alpha_n * (1 - y[1]) - d_beta_n * y[1], -alpha_n - beta_n, 0, 0],
-            [d_alpha_m * (1 - y[2]) - d_beta_m * y[2], 0, -alpha_m - beta_m, 0],
-            [d_alpha_h * (1 - y[3]) - d_beta_h * y[3], 0, 0, -alpha_h - beta_h],
-        ])
+            dtype=y.dtype,
+        )
 
 
 # }}}
@@ -1394,10 +1403,13 @@ class LotkaVolterra2(Function):
 
     @override
     def source_jac(self, t: float, y: Array) -> Array:
-        return np.array([
-            [self.alpha - 2 * self.r * y[0] - self.beta * y[1], -self.beta * y[0]],
-            [self.delta * y[1], self.delta * y[0] - self.gamma],
-        ])
+        return np.array(
+            [
+                [self.alpha - 2 * self.r * y[0] - self.beta * y[1], -self.beta * y[0]],
+                [self.delta * y[1], self.delta * y[0] - self.gamma],
+            ],
+            dtype=y.dtype,
+        )
 
 
 @dataclass(frozen=True)
@@ -1449,15 +1461,18 @@ class LotkaVolterra3(Function):
     def source_jac(self, t: float, y: Array) -> Array:
         a, b, c, d, e = self.a, self.b, self.c, self.d, self.e
         p, s = self.p, self.s
-        return np.array([
+        return np.array(
             [
-                a - b * y[1] + 2 * e * y[0] - 2 * s * y[0] * y[2],
-                -b * y[0],
-                -s * y[0] ** 2,
+                [
+                    a - b * y[1] + 2 * e * y[0] - 2 * s * y[0] * y[2],
+                    -b * y[0],
+                    -s * y[0] ** 2,
+                ],
+                [d * y[1], -c + d * y[0], 0],
+                [2 * s * y[0] * y[2], 0, -p + s * y[0] ** 2],
             ],
-            [d * y[1], -c + d * y[0], 0],
-            [2 * s * y[0] * y[2], 0, -p + s * y[0] ** 2],
-        ])
+            dtype=y.dtype,
+        )
 
 
 # }}}

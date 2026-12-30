@@ -47,8 +47,8 @@ def vandermonde(x: Array1D[np.floating[Any]]) -> Array2D[np.floating[Any]]:
     """Compute the Vandermonde matrix for the monomial polynomials."""
     assert x.ndim == 1
 
-    n = np.arange(x.size)
-    return np.array(x.reshape(-1, 1) ** n)
+    n = np.arange(x.size).reshape(1, -1)
+    return np.array(x.reshape(-1, 1) ** n, dtype=x.dtype)
 
 
 def vandermonde_inverse(x: Array1D[np.floating[Any]]) -> Array2D[np.floating[Any]]:

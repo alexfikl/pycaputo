@@ -19,7 +19,7 @@ if TYPE_CHECKING:
 
     import rich.table
 
-    from pycaputo.typing import Array1D, DataclassInstance, PathLike
+    from pycaputo.typing import Array1D, Array2D, DataclassInstance, PathLike
 
 log = logging.getLogger(__name__)
 
@@ -227,7 +227,7 @@ def estimate_gliding_order_of_convergence(
     y: Array1D[np.floating[Any]],
     *,
     gliding_mean: int | None = None,
-) -> Array1D[np.floating[Any]]:
+) -> Array2D[np.floating[Any]]:
     assert x.size == y.size
     if x.size <= 1:
         raise RuntimeError("Need at least two values to estimate order.")

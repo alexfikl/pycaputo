@@ -11,7 +11,7 @@ import numpy as np
 
 from pycaputo.derivatives import VariableExponentialCaputoDerivative
 from pycaputo.grid import Points, UniformPoints
-from pycaputo.typing import Array, ArrayOrScalarFunction, is_scalar_function
+from pycaputo.typing import Array, ArrayOrScalarFunction, Float, is_scalar_function
 
 from .base import QuadratureMethod, quad
 
@@ -75,7 +75,7 @@ class ExponentialRectangular(VariableOrderMethod):
 
 def _gl_scarpi_exp_weights(
     n: int,
-    h: float,
+    h: Float,
     alpha0: float,
     alpha1: float,
     c: float,
@@ -110,7 +110,7 @@ def _gl_scarpi_exp_weights(
         # NOTE: We need h < 1 - r from theory, so r should be very close to 1.
         # The MATLAB code uses r = 0.99 fixed for every time step, which would fail
         # for h >= 0.1. That's a pretty large time step, so probably not worth it
-        r = 1.0 - 1.1 * h
+        r = 1.0 - 1.1 * float(h)
     assert r is not None
 
     if h > 1 - r:

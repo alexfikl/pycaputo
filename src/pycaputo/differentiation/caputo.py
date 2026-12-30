@@ -573,11 +573,11 @@ def _diff_caputo_l2f(m: L2F, f: ArrayOrScalarFunction, p: Points) -> Array:
     cp = 1.0 / dx[1:]
 
     if m.side == Side.Left:
-        fa: Array = f(p.a - dx[0])
+        fa: Array = f(p.a - dx[0])  # ty: ignore[invalid-argument-type]
         ddfx[1:] = (cm * fx[:-2] - (cm + cp) * fx[1:-1] + cp * fx[2:]) / dxm
         ddfx[0] = (fx[1] - 2.0 * fx[0] + fa) / dx[0] ** 2
     else:
-        fb: Array = f(p.b + dx[-1])
+        fb: Array = f(p.b + dx[-1])  # ty: ignore[invalid-argument-type]
         ddfx[:-1] = (cm * fx[:-2] - (cm + cp) * fx[1:-1] + cp * fx[2:]) / dxm
         ddfx[-1] = (fx[-2] - 2.0 * fx[-1] + fb) / dx[-1] ** 2
 
@@ -900,7 +900,7 @@ def _diff_caputo_yuan_agrawal(
 
     try:
         # FIXME: is it reasonable to ask f to be able to evaluate just one x?
-        dtype = np.array(f(p.x[0], d=0)).dtype
+        dtype = np.array(f(p.x[0], d=0)).dtype  # ty: ignore[invalid-argument-type]
     except TypeError:
         raise TypeError(
             f"{type(m).__name__!r} requires a 'DifferentiableScalarFunction': "

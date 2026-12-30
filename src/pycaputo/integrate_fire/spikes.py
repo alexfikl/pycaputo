@@ -8,13 +8,17 @@ from typing import TYPE_CHECKING
 import numpy as np
 
 if TYPE_CHECKING:
-    from pycaputo.typing import Array
+    from pycaputo.typing import Float
 
 # {{{ linear spike time estimate
 
 
 def estimate_spike_time_linear(
-    t: float, V: Array, tprev: float, Vprev: Array, Vpeak: Array | float
+    t: Float,
+    V: Float,
+    tprev: Float,
+    Vprev: Float,
+    Vpeak: Float,
 ) -> float:
     """Give a linear estimation of the spike time.
 
@@ -42,13 +46,13 @@ def estimate_spike_time_linear(
 
 
 def estimate_spike_time_quadratic(
-    t: float,
-    V: Array,
-    tprev: float,
-    Vprev: Array,
-    tpprev: float,
-    Vpprev: Array,
-    Vpeak: Array | float,
+    t: Float,
+    V: Float,
+    tprev: Float,
+    Vprev: Float,
+    tpprev: Float,
+    Vpprev: Float,
+    Vpeak: Float,
 ) -> float:
     """Give a quadratic estimation of the spike time.
 
@@ -86,7 +90,7 @@ def estimate_spike_time_quadratic(
 
 
 def estimate_spike_time_exp(
-    t: float, V: Array, tprev: float, Vprev: Array, Vpeak: Array | float
+    t: Float, V: Float, tprev: Float, Vprev: Float, Vpeak: Float
 ) -> float:
     """Give an exponential estimation of the spike time.
 

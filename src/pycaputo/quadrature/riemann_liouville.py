@@ -770,7 +770,7 @@ def _quad_rl_yuan_agrawal(
         )
 
     x = p.x
-    dtype = np.array(f(p.x[0])).dtype
+    dtype = np.array(f(p.x[0])).dtype  # ty: ignore[invalid-argument-type]
 
     # solve ODE at quadrature nodes
     omega, w = m.nodes_and_weights()

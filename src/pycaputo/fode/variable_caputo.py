@@ -23,7 +23,7 @@ from pycaputo.stepping import (
     make_integrator_state,
     perform_step,
 )
-from pycaputo.typing import Array1D, Array2D, StateFunction
+from pycaputo.typing import Array1D, Array2D, Float, StateFunction
 
 from .special import Function
 
@@ -56,12 +56,12 @@ class Relaxation(Function):
     d: VariableExponentialCaputoDerivative
     """Description of the variable-order Caputo derivative used."""
 
-    y0: float
+    y0: Float
     """Initial condition for the equation."""
-    omega: float
+    omega: Float
     """Relaxation parameter (i.e. eigenvalue of the operator)."""
 
-    def __call__(self, t: float) -> Array1D[np.floating[Any]]:
+    def __call__(self, t: Float) -> Array1D[np.floating[Any]]:
         """Evaluate the exact solution at time *t*."""
 
         if t == 0:
@@ -82,15 +82,15 @@ class Relaxation(Function):
 
     @override
     def source(
-        self, t: float, y: Array1D[np.floating[Any]]
+        self, t: Float, y: Array1D[np.floating[Any]]
     ) -> Array1D[np.floating[Any]]:
-        return -self.omega * y
+        return -float(self.omega) * y
 
     @override
     def source_jac(
-        self, t: float, y: Array1D[np.floating[Any]]
+        self, t: Float, y: Array1D[np.floating[Any]]
     ) -> Array2D[np.floating[Any]]:
-        return np.array(-self.omega)
+        return -float(self.omega) * np.eye(y.size, dtype=y.dtype)
 
 
 # }}}

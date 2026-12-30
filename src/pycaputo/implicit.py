@@ -11,7 +11,7 @@ import numpy as np
 import numpy.linalg as la
 
 if TYPE_CHECKING:
-    from pycaputo.typing import Array1D, StateFunction
+    from pycaputo.typing import Array1D, Array2D, StateFunction
 
 log = logging.getLogger(__name__)
 
@@ -78,7 +78,7 @@ class ScipySolver:
             )
             return np.array(y - c * fv - r, dtype=y0.dtype)
 
-        def jac(y: Array1D[np.floating[Any]]) -> Array1D[np.floating[Any]]:
+        def jac(y: Array1D[np.floating[Any]]) -> Array2D[np.floating[Any]]:
             assert self.df is not None
 
             df = np.atleast_2d(self.df(t, y))

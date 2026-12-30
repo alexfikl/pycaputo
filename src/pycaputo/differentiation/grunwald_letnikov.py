@@ -145,7 +145,7 @@ def _diff_shifted_grunwald_letnikov_method(
 
     h = p.dx[0]
     if is_scalar_function(f):
-        fa = f(p.x[0])
+        fa = f(p.x[0])  # ty: ignore[invalid-argument-type]
         fx: Array = f(p.x + m.shift * h) - fa
     else:
         raise NotImplementedError
@@ -234,7 +234,7 @@ def _diff_tian_zhou_deng_2(
     s_p, s_q = m.shift
 
     if is_scalar_function(f):
-        fa = f(p.x[0])
+        fa = f(p.x[0])  # ty: ignore[invalid-argument-type]
         fx_p: Array = f(p.x + s_p * h) - fa
         fx_q: Array = f(p.x + s_q * h) - fa
     else:
@@ -332,7 +332,7 @@ def _diff_tian_zhou_deng_3(
     s_p, s_q, s_r = m.shift
 
     if is_scalar_function(f):
-        fa: Array = f(p.x[0])
+        fa: Array = f(p.x[0])  # ty: ignore[invalid-argument-type]
         fx_p: Array = f(p.x + s_p * h) - fa
         fx_q: Array = f(p.x + s_q * h) - fa
         fx_r: Array = f(p.x + s_r * h) - fa

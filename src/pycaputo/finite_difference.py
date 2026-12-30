@@ -119,7 +119,7 @@ def determine_stencil_truncation_error(
         i += 1
         c = s.coeffs @ offsets**i / math.factorial(i)
 
-    return Truncation(i - s.derivative, c)
+    return Truncation(i - s.derivative, float(c))
 
 
 def modified_wavenumber(
