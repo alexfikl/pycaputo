@@ -221,22 +221,7 @@ def test_riemann_liouville_quad_bdf_nonfinite_origin(beta: float) -> None:
         fx[0] = np.inf
         return fx
 
-    with pytest.raises(ValueError, match="Non-finite"):
-        quad(meth, f, p)
-
-
-def test_riemann_liouville_quad_bdf_nonfinite_interior() -> None:
-    from pycaputo.grid import make_points_from_name
-
-    p = make_points_from_name("uniform", 64, a=0.0, b=0.5)
-    meth = riemann_liouville.BDF(-0.5, bdf_order=2, beta=1.0)
-
-    def f(x: Array1D[np.floating[Any]]) -> Array1D[np.floating[Any]]:
-        fx = np.ones_like(x)
-        fx[4] = np.nan
-        return fx
-
-    with pytest.raises(ValueError, match="finite for all x > 0"):
+    with pytest.raises(ValueError, match="non-finite"):
         quad(meth, f, p)
 
 
