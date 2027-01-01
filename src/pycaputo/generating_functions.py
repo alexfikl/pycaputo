@@ -173,9 +173,8 @@ def lubich_starting_powers(
 
         \sigma \in \{
             q + \beta - 1 \mid
-            q \in \mathbb{N}_0,
-            q + \beta - 1 \le p - 1,
-            q + \alpha + \beta - 1 < p
+            q \in \mathbb{N}_0,\;
+            q + \beta - 1 \le p - 1 \text{ or } q + \alpha + \beta - 1 < p
         \}.
 
     This is meant to model functions such as :math:`f(x) = x^{\beta - 1} g(x)`,
@@ -199,12 +198,15 @@ def lubich_starting_powers(
 
     result = []
     for beta_i in beta:
-        qmax = floor(order - beta_i)
+        qmax = floor(max(order - beta_i, order - alpha - beta_i + 1))
         if qmax < 0:
             q = np.array([], dtype=dtype)
         else:
             q = np.arange(qmax + 1, dtype=dtype)
-            q = q[q + alpha + beta_i - 1 < order]
+            q = q[
+                (q + beta_i - 1 <= order - 1)
+                | (q + alpha + beta_i - 1 < order)
+            ]
 
         result.append(q + beta_i - 1)
 

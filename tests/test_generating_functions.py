@@ -102,8 +102,9 @@ def test_lubich_starting_powers() -> None:
     from pycaputo.generating_functions import lubich_starting_powers
 
     np.testing.assert_allclose(lubich_starting_powers(2, 0.5), [0.0, 1.0])
-    np.testing.assert_allclose(lubich_starting_powers(2, 1.0), [0.0])
-    assert lubich_starting_powers(1, 1.75).size == 0
+    np.testing.assert_allclose(lubich_starting_powers(2, 1.0), [0.0, 1.0])
+    np.testing.assert_allclose(lubich_starting_powers(1, 1.75), [0.0])
+    np.testing.assert_allclose(lubich_starting_powers(3, 2.5), [0.0, 1.0, 2.0])
 
 
 # }}}
