@@ -493,13 +493,13 @@ def _quad_rl_spline(
 # }}}
 
 
-# {{{ Lubich
+# {{{ BDF
 
 
 @dataclass(frozen=True)
-class Lubich(RiemannLiouvilleMethod):
-    r"""Riemann-Liouville integral approximation using the convolution quadratures
-    of [Lubich1986]_.
+class BDF(RiemannLiouvilleMethod):
+    r"""Riemann-Liouville integral approximation using the linear multistep
+    methods of [Lubich1986]_.
 
     This method is described in detail in [Lubich1986]_ and allows approximations
     of the form
@@ -517,10 +517,10 @@ class Lubich(RiemannLiouvilleMethod):
     These quadrature methods are modelled on the Backward Differencing Formulas
     (BDF) and only support orders up to :math:`6`.
 
-    This quadrature method only supports on uniform grids.
+    This quadrature method only supports uniform grids.
     """
 
-    quad_order: int
+    bdf_order: int
     """The order of the convolution quadrature method. Only orders up to 6 are
     currently supported, see :func:`~pycaputo.generating_functions.lubich_bdf_weights`
     for additional details.
@@ -528,9 +528,8 @@ class Lubich(RiemannLiouvilleMethod):
 
     beta: float
     r"""An exponent used in constructing the starting weights of the quadrature.
-    Negative values will allow for certain singularities at the origin, while
-    a default of :math:`\beta = 1` will benefit a smooth function. Setting
-    this to ``float("inf")`` will disable the starting weights.
+    Values :math:`0 < \beta < 1` allow for singularities at the origin, while
+    a default of :math:`\beta = 1` benefits a smooth function.
     """
 
     if __debug__:
@@ -538,62 +537,83 @@ class Lubich(RiemannLiouvilleMethod):
         def __post_init__(self) -> None:
             super().__post_init__()
 
-            if not 1 <= self.quad_order <= 6:
+            if not 1 <= self.bdf_order <= 6:
                 raise ValueError(
-                    f"Only orders 1 <= q <= 6 are supported: {self.quad_order}"
+                    f"Only orders 1 <= q <= 6 are supported: {self.bdf_order}"
                 )
 
-            if (
-                isinstance(self.beta, int) or self.beta.is_integer()
-            ) and self.beta <= 0:
+            if not np.isfinite(self.beta) or self.beta <= 0:
                 raise ValueError(
-                    f"Values of beta in 0, -1, ... are not supported: {self.beta}"
+                    f"Values of beta must be finite and positive: {self.beta}"
                 )
 
     @property
     @override
     def name(self) -> str:
-        return "RLConv"
+        return "RLBDF"
 
 
-@quad.register(Lubich)
-def _quad_rl_conv(
-    m: Lubich,
+@quad.register(BDF)
+def _quad_rl_bdf(
+    m: BDF,
     f: ArrayOrScalarFunction,
     p: Points,
 ) -> Array1D[np.floating[Any]]:
+
     from pycaputo.grid import UniformPoints
 
     if not isinstance(p, UniformPoints):
-        raise TypeError(f"Only uniforms points are supported: '{type(p).__name__}'")
-
-    from pycaputo.generating_functions import (
-        lubich_bdf_starting_weights,
-        lubich_bdf_starting_weights_count,
-        lubich_bdf_weights,
-    )
+        raise TypeError(f"only uniforms points are supported: '{type(p).__name__}'")
 
     fx = f(p.x) if is_scalar_function(f) else f
+    assert np.all(np.isfinite(fx[1:]))
+
     alpha = -m.alpha
     dxa = p.dx[0] ** alpha
+    N = p.size
+
+    # NOTE: we only support singular f if `0 < beta < 1`
+    f0 = fx[0]
+    f0_is_finite = np.isfinite(f0)
+    if not f0_is_finite and not (np.isfinite(m.beta) and m.beta < 1.0):
+        raise ValueError(
+            f"non-finite values at x = 0 require a finite beta < 1: beta is {m.beta}"
+        )
+
+    # NOTE: integrate `f - f(0)` to comply with the f(0) = 0 requirement in Lubich
+    if f0_is_finite:
+        fx -= f0
+    fx[0] = 0.0
 
     qf = np.empty_like(fx)
     qf[0] = np.nan
 
-    w = lubich_bdf_weights(-alpha, m.quad_order, p.size)
+    from scipy.signal import fftconvolve
 
-    if np.isfinite(m.beta):
-        s = lubich_bdf_starting_weights_count(m.quad_order, alpha)
-        omegas = lubich_bdf_starting_weights(w, s, alpha, beta=m.beta)
+    from pycaputo.generating_functions import (
+        lubich_bdf_weights,
+        lubich_starting_powers,
+        lubich_starting_weights,
+    )
 
-        for n, omega in enumerate(omegas):
-            qc = np.sum(w[: n + s][::-1] * fx[: n + s])
-            qs = np.sum(omega * fx[: s + 1])
+    w = lubich_bdf_weights(alpha, m.bdf_order, N - 1)
+    qf[1:] = dxa * fftconvolve(fx[1:], w[: N - 1], mode="full")[: N - 1]
 
-            qf[n + s] = dxa * (qc + qs)
-    else:
-        for n in range(1, qf.size):
-            qf[n] = dxa * np.sum(w[:n][::-1] * fx[:n])
+    # add starting weights corrections
+    sigma = lubich_starting_powers(m.bdf_order, alpha, beta=m.beta)
+    if (s := sigma.size) != 0:
+        if s > N - 1:
+            raise ValueError(
+                f"starting weights require at least {s + 1} grid points: "
+                f"only {N} were provided"
+            )
+
+        omega = lubich_starting_weights(w, sigma, alpha)
+        qf[1:] += dxa * (omega @ fx[1 : s + 1])
+
+    # add back I^alpha[f(0)] to match the original function
+    if f0_is_finite:
+        qf[1:] += f0 * p.x[1:] ** alpha / math.gamma(1.0 + alpha)
 
     return qf
 
@@ -601,7 +621,7 @@ def _quad_rl_conv(
 # }}}
 
 
-# {{{
+# {{{ DiffusiveRiemannLiouvilleMethod
 
 
 @dataclass(frozen=True)

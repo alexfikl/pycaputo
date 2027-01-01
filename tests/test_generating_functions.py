@@ -7,7 +7,6 @@ import logging
 import pathlib
 
 import numpy as np
-import numpy.linalg as la
 import pytest
 
 from pycaputo.utils import get_environ_bool, set_recommended_matplotlib
@@ -21,66 +20,90 @@ if ENABLE_VISUAL:
     set_recommended_matplotlib()
 
 
-# {{{ test_lubich_bdf_weights
+# {{{ test_lmm_starting_weights
 
 
+@pytest.mark.parametrize("name", ["diethelm", "lubich"])
 @pytest.mark.parametrize("order", [1, 2, 3, 4, 5, 6])
-@pytest.mark.parametrize("alpha", [0.1, 0.5, 1.25, 2.5, 5.27])
-def test_lubich_bdf_weights(order: int, alpha: float) -> None:
-    """
-    Check that the Lubich weights can integrate a smooth function.
-    """
+@pytest.mark.parametrize("alpha", [0.5, 0.9, 1.75])
+def test_lmm_starting_weights_shape(name: str, order: int, alpha: float) -> None:
+    import pycaputo.generating_functions as lmm
 
-    from pycaputo.generating_functions import (
-        lubich_bdf_starting_weights,
-        lubich_bdf_weights,
-    )
-    from pycaputo.utils import EOCRecorder, savefig
+    if name == "diethelm":
+        sigma = lmm.diethelm_starting_powers(order, alpha)
+    elif name == "lubich":
+        sigma = lmm.lubich_starting_powers(order, alpha)
+    else:
+        raise ValueError(f"Unknown starting weights: {name!r}")
 
-    eoc = EOCRecorder(order=order)
-    a, b = 0.0, 1.0
-    s = order
+    npoints = 128
+    w = lmm.lubich_bdf_weights(alpha, order, npoints)
 
-    from math import gamma
+    for k, ws in lmm.lmm_starting_weights(w, sigma, alpha):
+        assert k >= sigma.size
+        assert ws.shape == sigma.shape
+        assert np.all(np.isfinite(ws))
 
-    for n in [64, 128, 256, 512, 1024]:
-        t = np.linspace(a, b, n)
-        h = t[1] - t[0]
-        w = lubich_bdf_weights(-alpha, order, n)
-        omega = np.fromiter(
-            lubich_bdf_starting_weights(w, s, -alpha, beta=1.0),
-            dtype=np.dtype((w.dtype, s)),
-        ).reshape(-1, s)
 
-        int_ref = t**alpha / gamma(1 + alpha)
-        int_bdf = np.empty_like(int_ref)
-        int_bdf[:s] = int_ref[:s]
-        for k in range(s, n):
-            int_bdf[k] = h**alpha * (np.sum(w[: k + 1]) + np.sum(omega[k - s]))
+@pytest.mark.parametrize("order", [1, 2, 3, 4])
+@pytest.mark.parametrize("alpha", [0.5, 1.75])
+@pytest.mark.parametrize("atol", [None, 1.0e-12])
+def test_lmm_starting_weights_exactness(
+    order: int, alpha: float, atol: float | None
+) -> None:
+    from scipy.special import gamma
 
-        error = la.norm(int_ref - int_bdf) / la.norm(int_ref)
-        log.info("ref %.12e bdf %.12e error %.12e", int_ref[-1], int_bdf[-1], error)
+    import pycaputo.generating_functions as lmm
 
-        eoc.add_data_point(h, error)
+    npoints = 32
+    sigma = lmm.lubich_starting_powers(order, alpha)
+    w = lmm.lubich_bdf_weights(alpha, order, npoints)
+    start = np.arange(sigma.size, dtype=float)
 
-    log.info("\n%s", eoc)
+    for n, ws in lmm.lmm_starting_weights(w, sigma, alpha, atol=atol):
+        assert n >= sigma.size
+        assert ws.shape == sigma.shape
+        assert np.all(np.isfinite(ws))
 
-    if not ENABLE_VISUAL:
-        return
+        j = np.arange(n + 1, dtype=float)
+        jw = (j[None, :] ** sigma[:, None]) @ w[: n + 1][::-1]
 
-    import matplotlib.pyplot as mp
+        corr = (start[None, :] ** sigma[:, None]) @ ws
+        exact = gamma(sigma + 1) / gamma(sigma + alpha + 1) * n ** (sigma + alpha)
 
-    fig = mp.figure()
-    ax = fig.gca()
+        tol = 1.0e-8 if atol is None else 1.0e-7
+        np.testing.assert_allclose(jw + corr, exact, rtol=tol, atol=tol)
 
-    # ax.semilogy(t[s:], abs(int_ref - int_bdf)[s:], "k--")
-    ax.plot(t, int_ref, "k--")
-    ax.plot(t, int_bdf)
-    ax.set_xlabel("$t$")
-    ax.set_ylabel(f"$I^{{{alpha}}}_{{RL}}[1]$")
 
-    filename = f"test_generator_lubich_bdf_{order}_{alpha}"
-    savefig(fig, TEST_DIRECTORY / filename, normalize=True)
+def test_lmm_starting_weights_negative_sigma() -> None:
+    import pycaputo.generating_functions as lmm
+
+    w = lmm.lubich_bdf_weights(0.5, 2, 16)
+    with pytest.raises(ValueError, match="negative starting powers"):
+        for _ in lmm.lmm_starting_weights(w, np.array([-0.5, 1.0]), 0.5):
+            pass
+
+
+# }}}
+
+
+# {{{ test_starting_powers
+
+
+def test_diethelm_starting_powers() -> None:
+    from pycaputo.generating_functions import diethelm_starting_powers
+
+    sigma = diethelm_starting_powers(2, 0.25)
+    np.testing.assert_allclose(sigma, [0.0, 0.25, 0.5, 0.75, 1.0], atol=1e-12)
+
+
+def test_lubich_starting_powers() -> None:
+    from pycaputo.generating_functions import lubich_starting_powers
+
+    np.testing.assert_allclose(lubich_starting_powers(2, 0.5), [0.0, 1.0])
+    np.testing.assert_allclose(lubich_starting_powers(2, 1.0), [0.0, 1.0])
+    np.testing.assert_allclose(lubich_starting_powers(1, 1.75), [0.0])
+    np.testing.assert_allclose(lubich_starting_powers(3, 2.5), [0.0, 1.0, 2.0])
 
 
 # }}}
