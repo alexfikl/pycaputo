@@ -27,7 +27,7 @@ if ENABLE_VISUAL:
 @pytest.mark.parametrize("name", ["diethelm", "lubich", "garrappa"])
 @pytest.mark.parametrize("order", [1, 2, 3, 4, 5, 6])
 @pytest.mark.parametrize("alpha", [0.5, 0.9, 1.75])
-def test_lmm_starting_weights(name: str, order: int, alpha: float) -> None:
+def test_lmm_starting_weights_shape(name: str, order: int, alpha: float) -> None:
     import pycaputo.generating_functions as lmm
 
     if name == "diethelm":
@@ -46,6 +46,45 @@ def test_lmm_starting_weights(name: str, order: int, alpha: float) -> None:
         assert k >= sigma.size
         assert ws.shape == sigma.shape
         assert np.all(np.isfinite(ws))
+
+
+@pytest.mark.parametrize("order", [1, 2, 3, 4])
+@pytest.mark.parametrize("alpha", [0.5, 1.75])
+@pytest.mark.parametrize("atol", [None, 1.0e-12])
+def test_lmm_starting_weights_exactness(
+    order: int, alpha: float, atol: float | None
+) -> None:
+    from scipy.special import gamma
+
+    import pycaputo.generating_functions as lmm
+
+    npoints = 32
+    sigma = lmm.lubich_starting_powers(order, alpha)
+    w = lmm.lubich_bdf_weights(alpha, order, npoints)
+    start = np.arange(sigma.size, dtype=float)
+
+    for n, ws in lmm.lmm_starting_weights(w, sigma, alpha, atol=atol):
+        assert n >= sigma.size
+        assert ws.shape == sigma.shape
+        assert np.all(np.isfinite(ws))
+
+        j = np.arange(n + 1, dtype=float)
+        jw = (j[None, :] ** sigma[:, None]) @ w[: n + 1][::-1]
+
+        corr = (start[None, :] ** sigma[:, None]) @ ws
+        exact = gamma(sigma + 1) / gamma(sigma + alpha + 1) * n ** (sigma + alpha)
+
+        tol = 1.0e-8 if atol is None else 1.0e-7
+        np.testing.assert_allclose(jw + corr, exact, rtol=tol, atol=tol)
+
+
+def test_lmm_starting_weights_negative_sigma() -> None:
+    import pycaputo.generating_functions as lmm
+
+    w = lmm.lubich_bdf_weights(0.5, 2, 16)
+    with pytest.raises(ValueError, match="negative starting powers"):
+        for _ in lmm.lmm_starting_weights(w, np.array([-0.5, 1.0]), 0.5):
+            pass
 
 
 # }}}

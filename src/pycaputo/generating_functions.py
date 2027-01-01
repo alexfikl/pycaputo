@@ -36,69 +36,75 @@ def lmm_starting_weights(
     function :math:`f(x)` being integrated. They are constructed in such a way
     that they are exact for a series of monomials, which results in an accurate
     quadrature for functions of the form :math:`f(x) = f_i x^{\sigma_i} +
-    x^{\beta} g(x)`, where :math:`g` is smooth and :math:`\beta < p`
-    (see Remark 3.6 and Eq. (3.49) in [Li2020]_). This ensures that the Taylor
+    x^{\beta} g(x)`, where :math:`g` is smooth and :math:`\beta < p` (see
+    Remark 3.6 and Eq. (3.49) in [Li2020]_). This ensures that the Taylor
     expansion near the origin is sufficiently accurate.
 
     Therefore, they are obtained by solving
 
     .. math::
 
-        \sum_{j = 0}^s w_{n, j} j^{\sigma_q}
+        \sum_{j = 0}^{s} w_{n, j} j^{\sigma_k}
         =
-        \frac{\Gamma(\sigma_q + 1)}{\Gamma(\sigma_q + \alpha + 1)}
-        n^{\sigma_q + \alpha}
+        \frac{\Gamma(\sigma_k + 1)}{\Gamma(\sigma_k + \alpha + 1)}
+        n^{\sigma_k + \alpha}
         -
-        \sum_{j = 1}^n \omega_{n - j} j^{\sigma_q}
+        \sum_{j = 0}^n \omega_{n - j} j^{\sigma_k},
+        \qquad k = 0, \dots, s,
 
-    for a set of :math:`\sigma_q` powers, where :math:`\omega_j` are the
-    convolution weights and :math:`w_{n, j}` are the starting weights. In the
-    simplest case, we can just set :math:`\sigma \in \{0, 1, \dots, p - 1\}`
-    and obtain integer powers. Other values can be chosen depending on the
-    behaviour of :math:`f(x)` near the origin.
+    for a set of :math:`s + 1` powers :math:`\sigma_k`, where :math:`\omega_j`
+    are the convolution weights and :math:`w_{n, j}` are the starting weights
+    (see Eq. (3.40) and Remark 3.6 in [Li2020]_, as well as Eq. (16) in
+    [Garrappa2015b]_). In the simplest case, we can just set :math:`\sigma \in
+    \{0, 1, \dots, p - 1\}` and obtain integer powers. Other values can be
+    chosen depending on the behaviour of :math:`f(x)` near the origin.
 
-    Note that the starting weights are only computed for :math:`m \ge s`.
-    The initial :math:`s` steps are expected to be computed in some other
-    fashion.
+    Note that the starting weights are only computed for :math:`n \ge s + 1`,
+    where :math:`s = \sigma.size - 1`. The initial :math:`s + 1` steps are
+    expected to be computed in some other fashion.
 
     :arg w: convolution weights :math:`\omega_j` of an FLMM for the fractional
         integral of order :math:`\alpha`.
-    :arg sigma: an array of monomial powers for which the starting weights are exact.
+    :arg sigma: an array of non-negative monomial powers for which the starting
+        weights are exact.
     :arg alpha: order of the fractional integral to approximate.
     :arg atol: absolute tolerance used for the GMRES solver. If *None*, an
         exact LU-based solver is used instead (see Section 3.2 in [Diethelm2006]_
         for a discussion of these methods).
 
-    :returns: the index and starting weights for every point :math:`m \ge s`.
+    :returns: the index and starting weights for every point :math:`n \ge s + 1`.
     """
 
     from scipy.linalg import lu_factor, lu_solve
     from scipy.sparse.linalg import gmres
     from scipy.special import gamma
 
-    s = sigma.size
-    j = np.arange(1, s + 1).reshape(-1, 1)
+    q = sigma.size
+    if (smin := sigma[np.argmin(sigma)]) < 0:
+        raise ValueError(f"negative starting powers are not supported: {smin}")
 
-    A = j**sigma
-    assert A.shape == (s, s)
-    assert np.all(np.isfinite(A))
+    # construct the Vandermonde matrix
+    j = np.arange(q, dtype=sigma.dtype)
+    V = j[None, :] ** sigma[:, None]
+    assert np.all(np.isfinite(V))
 
     if atol is None:
-        lu_p = lu_factor(A)
+        lu_p = lu_factor(V)
 
-    for k in range(s, w.size):
-        b = (
-            gamma(sigma + 1) / gamma(sigma + alpha + 1) * k ** (sigma + alpha)
-            - A @ w[k - s : k][::-1]
-        )
+    j = np.arange(w.size, dtype=sigma.dtype)
+    jsigma = j[None, :] ** sigma[:, None]
+
+    for n in range(q, w.size):
+        conv = jsigma[:, : n + 1] @ w[: n + 1][::-1]
+        rhs = gamma(sigma + 1) / gamma(sigma + alpha + 1) * n ** (sigma + alpha) - conv
 
         if atol is None:
-            omega = lu_solve(lu_p, b)
+            omega = lu_solve(lu_p, rhs)
         else:
-            omega, _ = gmres(A, b, atol=atol)  # ty: ignore[no-matching-overload]
+            omega, _ = gmres(V, rhs, atol=atol)  # ty: ignore[no-matching-overload]
 
         assert np.all(np.isfinite(omega))
-        yield k, omega
+        yield n, omega
 
 
 def diethelm_starting_powers(order: int, alpha: float) -> Array1D[np.floating[Any]]:
