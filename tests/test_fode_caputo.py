@@ -113,10 +113,10 @@ def fode_factory[D: FractionalOperator](
         t: Float, y: Array1D[np.floating[Any]], *, alpha: tuple[float, ...]
     ) -> Array2D[np.floating[Any]]:
         r = np.stack([
-            garrappa2009_source_jac(t, y[i], alpha=alpha[i])  # ty: ignore[invalid-argument-type]
+            garrappa2009_source_jac(t, y[i : i + 1], alpha=alpha[i])[0, 0]
             for i in range(nterms)
         ])
-        return r if r.size == 1 else np.diag(r)  # ty: ignore[invalid-explicit-return]
+        return np.diag(r)
 
     def wrapper(
         alpha: float | tuple[float, ...], n: int
