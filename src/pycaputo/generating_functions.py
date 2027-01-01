@@ -203,10 +203,7 @@ def lubich_starting_powers(
             q = np.array([], dtype=dtype)
         else:
             q = np.arange(qmax + 1, dtype=dtype)
-            q = q[
-                (q + beta_i - 1 <= order - 1)
-                | (q + alpha + beta_i - 1 < order)
-            ]
+            q = q[(q + beta_i - 1 <= order - 1) | (q + alpha + beta_i - 1 < order)]
 
         result.append(q + beta_i - 1)
 

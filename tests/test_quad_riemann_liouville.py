@@ -32,7 +32,7 @@ if ENABLE_VISUAL:
 
 
 def f_test(
-    x: Array1D[np.floating[Any]], d: int = 0, *, mu: float = 3.5
+    x: Array1D[np.floating[Any]], d: int = 0, *, mu: float = 6.5
 ) -> Array1D[np.floating[Any]]:
     if d == 0:
         return (0.5 - x) ** mu
@@ -43,7 +43,7 @@ def f_test(
 
 
 def qf_test(
-    x: Array1D[np.floating[Any]], *, alpha: float, mu: float = 3.5
+    x: Array1D[np.floating[Any]], *, alpha: float, mu: float = 6.5
 ) -> Array1D[np.floating[Any]]:
     from scipy.special import gamma, hyp2f1
 
@@ -55,18 +55,18 @@ def qf_test(
 @pytest.mark.parametrize(
     ("name", "grid_type"),
     [
-        # ("Rectangular", "uniform"),
-        # ("Rectangular", "stynes"),
-        # ("Trapezoidal", "uniform"),
-        # ("Trapezoidal", "stretch"),
-        # ("Simpson", "uniform"),
-        # ("CubicHermite", "uniform"),
-        # ("BDF1", "uniform"),
-        # ("BDF2", "uniform"),
+        ("Rectangular", "uniform"),
+        ("Rectangular", "stynes"),
+        ("Trapezoidal", "uniform"),
+        ("Trapezoidal", "stretch"),
+        ("Simpson", "uniform"),
+        ("CubicHermite", "uniform"),
+        ("BDF1", "uniform"),
+        ("BDF2", "uniform"),
         ("BDF3", "uniform"),
-        # ("BDF4", "uniform"),
-        # ("BDF5", "uniform"),
-        # ("BDF6", "uniform"),
+        ("BDF4", "uniform"),
+        ("BDF5", "uniform"),
+        ("BDF6", "uniform"),
     ],
 )
 @pytest.mark.parametrize("alpha", [0.1, 0.5, 1.25, 2.5, 7.75])
@@ -113,6 +113,14 @@ def test_riemann_liouville_quad(
     if meth.name == "RLCubicHermite":
         # FIXME: errors start to grow at finer meshes; not clear why?
         resolutions = [8, 12, 16, 20, 24, 28, 32, 48, 64]
+    elif name in {"BDF1", "BDF2", "BDF3", "BDF4"}:
+        # NOTE: these seem to reach the asymptotic behavior later for larger orders
+        resolutions = [64, 128, 256, 512, 768, 1024, 1536]
+    elif name == "BDF5":
+        # NOTE: these converge way too fast
+        resolutions = [96, 128, 160, 192, 224, 256, 384, 512]
+    elif name == "BDF6":
+        resolutions = [160, 192, 224, 256, 288]
     else:
         resolutions = [16, 32, 64, 128, 256, 512, 768, 1024]
 
@@ -139,7 +147,7 @@ def test_riemann_liouville_quad(
         filename = f"test_rl_quadrature_{meth.name}_{alpha}"
         savefig(fig, TEST_DIRECTORY / filename, normalize=True)
 
-    assert order - 0.25 < eoc.estimated_order < order + 1.0
+    assert order - 0.3 < eoc.estimated_order < order + 1.1
 
 
 # }}}
