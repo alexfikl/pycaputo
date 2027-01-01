@@ -15,7 +15,9 @@ from typing import TYPE_CHECKING, Any
 import numpy as np
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Iterator, Sequence
+
+    from numpy.typing import DTypeLike
 
     from pycaputo.typing import Array1D
 
@@ -80,18 +82,21 @@ def lmm_starting_weights(
     from scipy.special import gamma
 
     q = sigma.size
+    if q == 0:
+        return
+
     if (smin := sigma[np.argmin(sigma)]) < 0:
         raise ValueError(f"negative starting powers are not supported: {smin}")
 
     # construct the Vandermonde matrix
-    j = np.arange(q, dtype=sigma.dtype)
+    j = np.arange(q, dtype=w.dtype)
     V = j[None, :] ** sigma[:, None]
     assert np.all(np.isfinite(V))
 
     if atol is None:
         lu_p = lu_factor(V)
 
-    j = np.arange(w.size, dtype=sigma.dtype)
+    j = np.arange(w.size, dtype=w.dtype)
     jsigma = j[None, :] ** sigma[:, None]
 
     for n in range(q, w.size):
@@ -103,11 +108,15 @@ def lmm_starting_weights(
         else:
             omega, _ = gmres(V, rhs, atol=atol)  # ty: ignore[no-matching-overload]
 
+        assert omega.dtype == w.dtype
         assert np.all(np.isfinite(omega))
+
         yield n, omega
 
 
-def diethelm_starting_powers(order: int, alpha: float) -> Array1D[np.floating[Any]]:
+def diethelm_starting_powers(
+    order: int, alpha: float, *, dtype: DTypeLike | None = None
+) -> Array1D[np.floating[Any]]:
     r"""Generate monomial powers for the starting weights from [Diethelm2006]_.
 
     The proposed starting weights are given in Section 3.1 from [Diethelm2006]_ as
@@ -121,22 +130,30 @@ def diethelm_starting_powers(order: int, alpha: float) -> Array1D[np.floating[An
     value for :math:`(i, j) = (1, 0)` and :math:`(i, j) = (0, 10)`. This function
     returns only unique powers.
 
+    Note that this is the same set of powers as in [Garrappa2015b]_.
+
     :arg order: order of the LMM method.
     :arg alpha: order of the fractional integral.
     """
-    from itertools import product
+    from math import floor
 
-    result = np.array([
-        gamma
-        for i, j in product(range(order), repeat=2)
-        if (gamma := i + abs(alpha) * j) <= order - 1
-    ])
+    a = abs(alpha)
+    limit = order - 1
+    result = []
 
-    return np.array(np.unique(result))
+    for i in range(order):
+        jmax = floor((limit - i) / a)
+        result.extend(i + a * j for j in range(jmax + 1))
+
+    return np.array(np.unique(result), dtype=dtype)
 
 
 def lubich_starting_powers(
-    order: int, alpha: float, *, beta: float = 1.0
+    order: int,
+    alpha: float,
+    *,
+    beta: float | Sequence[float] = 1.0,
+    dtype: DTypeLike | None = None,
 ) -> Array1D[np.floating[Any]]:
     r"""Generate monomial powers for the starting weights from [Lubich1986]_.
 
@@ -155,30 +172,24 @@ def lubich_starting_powers(
     """
     from math import floor
 
-    # NOTE: trying to satisfy
-    # 0 <= q <= p - \beta and 0 <= q < p + 1 - alpha - beta
-    qmax = floor(max(0, min(order - beta, order - alpha - beta + 1))) + 1
+    if isinstance(beta, (int, float)):
+        beta = (beta,)
 
-    return np.array([q + beta - 1 for q in range(qmax)])
+    if not beta:
+        return np.array([], dtype=dtype)
 
+    result = []
+    for beta_i in beta:
+        qmax = floor(order - beta_i)
+        if qmax < 0:
+            q = np.array([], dtype=dtype)
+        else:
+            q = np.arange(qmax + 1, dtype=dtype)
+            q = q[q + alpha + beta_i - 1 < order]
 
-def garrappa_starting_powers(order: int, alpha: float) -> Array1D[np.floating[Any]]:
-    r"""Generate monomial powers for the starting weights from
-    `FLMM2 <https://www.mathworks.com/matlabcentral/fileexchange/47081-flmm2>`__.
+        result.append(q + beta_i - 1)
 
-    :arg order: order of the LMM method.
-    :arg alpha: order of the fractional integral.
-    """
-    from math import ceil, floor
-
-    if order == 2 and 0 < alpha < 1:
-        # NOTE: this is the estimate from the FLMM2 MATLAB code
-        k = floor(1 / abs(alpha))
-    else:
-        # NOTE: this should be vaguely the cardinality of `diethelm_bdf_starting_powers`
-        k = ceil(order * (order - 1 + 2 * abs(alpha)) / (2 * abs(alpha)))
-
-    return np.arange(k) * abs(alpha)  # ty: ignore[invalid-explicit-return]
+    return np.unique(np.hstack(result))
 
 
 # }}}

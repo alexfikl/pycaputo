@@ -24,7 +24,7 @@ if ENABLE_VISUAL:
 # {{{ test_lmm_starting_weights
 
 
-@pytest.mark.parametrize("name", ["diethelm", "lubich", "garrappa"])
+@pytest.mark.parametrize("name", ["diethelm", "lubich"])
 @pytest.mark.parametrize("order", [1, 2, 3, 4, 5, 6])
 @pytest.mark.parametrize("alpha", [0.5, 0.9, 1.75])
 def test_lmm_starting_weights_shape(name: str, order: int, alpha: float) -> None:
@@ -34,8 +34,6 @@ def test_lmm_starting_weights_shape(name: str, order: int, alpha: float) -> None
         sigma = lmm.diethelm_starting_powers(order, alpha)
     elif name == "lubich":
         sigma = lmm.lubich_starting_powers(order, alpha)
-    elif name == "garrappa":
-        sigma = lmm.garrappa_starting_powers(order, alpha)
     else:
         raise ValueError(f"Unknown starting weights: {name!r}")
 
@@ -85,6 +83,27 @@ def test_lmm_starting_weights_negative_sigma() -> None:
     with pytest.raises(ValueError, match="negative starting powers"):
         for _ in lmm.lmm_starting_weights(w, np.array([-0.5, 1.0]), 0.5):
             pass
+
+
+# }}}
+
+
+# {{{ test_starting_powers
+
+
+def test_diethelm_starting_powers() -> None:
+    from pycaputo.generating_functions import diethelm_starting_powers
+
+    sigma = diethelm_starting_powers(2, 0.25)
+    np.testing.assert_allclose(sigma, [0.0, 0.25, 0.5, 0.75, 1.0], atol=1e-12)
+
+
+def test_lubich_starting_powers() -> None:
+    from pycaputo.generating_functions import lubich_starting_powers
+
+    np.testing.assert_allclose(lubich_starting_powers(2, 0.5), [0.0, 1.0])
+    np.testing.assert_allclose(lubich_starting_powers(2, 1.0), [0.0])
+    assert lubich_starting_powers(1, 1.75).size == 0
 
 
 # }}}
