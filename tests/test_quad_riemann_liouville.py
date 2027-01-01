@@ -234,6 +234,65 @@ def test_riemann_liouville_quad_bdf_invalid_beta(beta: float) -> None:
 # }}}
 
 
+# {{{ test_riemann_liouville_quad_bdf_lubich_table3
+
+
+def test_riemann_liouville_quad_bdf_lubich_table3() -> None:
+    r"""Check the BDF4 quadrature against Table 3 of [Lubich1986]_.
+
+    This uses the identity
+
+    .. math::
+
+        I^{1/2}\left[\frac{\sin\sqrt{x}}{\sqrt{\pi}}\right]
+        = \sqrt{x} J_1(\sqrt{x}),
+
+    with :math:`h = 0.04, 0.02, 0.01` on :math:`[0, 1]`.
+    """
+    from scipy.special import jv
+
+    from pycaputo.grid import make_points_from_name
+    from pycaputo.utils import EOCRecorder, stringify_eoc
+
+    alpha = 0.5
+    order = 4
+
+    # NOTE: we use beta = 1.5 here because that's the singularity of the function:
+    #   sin(sqrt(x)) / sqrt(pi) = x^(1/2) * smooth(x)
+    beta = 1.5
+    meth = riemann_liouville.BDF(-alpha, bdf_order=order, beta=beta)
+
+    eoc = EOCRecorder(order=order)
+    eoc_lubich = EOCRecorder(name="Lubich", order=order)
+
+    def f_table3(x: Array1D[np.floating[Any]]) -> Array1D[np.floating[Any]]:
+        return np.sin(np.sqrt(x)) / np.sqrt(np.pi)
+
+    def qf_table3(x: Array1D[np.floating[Any]]) -> Array1D[np.floating[Any]]:
+        return np.array(np.sqrt(x) * jv(1, np.sqrt(x)))
+
+    # NOTE: n is the number of points, so these give h = 0.04, 0.02, 0.01
+    expected = {26: 3.44e-10, 51: 2.09e-11, 101: 1.28e-12}
+    for n, ref_error in expected.items():
+        p = make_points_from_name("uniform", n, a=0.0, b=1.0)
+        qf_num = quad(meth, f_table3, p)
+        qf_ref = qf_table3(p.x)
+
+        h = np.max(p.dx)
+        e = abs(qf_num[-1] - qf_ref[-1])
+
+        eoc.add_data_point(h, e)
+        eoc_lubich.add_data_point(h, ref_error)
+        log.info("n %4d h %.5e e %.12e", n, h, e)
+
+    log.info("\n%s", stringify_eoc(eoc, eoc_lubich))
+    np.testing.assert_allclose(qf_num[-1], qf_ref[-1], rtol=1e-12, atol=1e-10)
+    assert order - 0.3 < eoc.estimated_order < order + 1.0
+
+
+# }}}
+
+
 # {{{ test_riemann_liouville_quad_spectral
 
 
