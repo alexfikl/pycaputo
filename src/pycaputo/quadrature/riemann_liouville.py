@@ -528,9 +528,8 @@ class BDF(RiemannLiouvilleMethod):
 
     beta: float
     r"""An exponent used in constructing the starting weights of the quadrature.
-    Negative values will allow for certain singularities at the origin, while
-    a default of :math:`\beta = 1` will benefit a smooth function. Setting
-    this to ``float("inf")`` will disable the starting weights.
+    Values :math:`0 < \beta < 1` allow for singularities at the origin, while
+    a default of :math:`\beta = 1` benefits a smooth function.
     """
 
     if __debug__:
@@ -543,11 +542,9 @@ class BDF(RiemannLiouvilleMethod):
                     f"Only orders 1 <= q <= 6 are supported: {self.bdf_order}"
                 )
 
-            if (
-                isinstance(self.beta, int) or self.beta.is_integer()
-            ) and self.beta <= 0:
+            if not np.isfinite(self.beta) or self.beta <= 0:
                 raise ValueError(
-                    f"Values of beta in 0, -1, ... are not supported: {self.beta}"
+                    f"Values of beta must be finite and positive: {self.beta}"
                 )
 
     @property
@@ -603,18 +600,16 @@ def _quad_rl_bdf(
     qf[1:] = dxa * fftconvolve(fx[1:], w[: N - 1], mode="full")[: N - 1]
 
     # add starting weights corrections
-    if np.isfinite(m.beta):
-        sigma = lubich_starting_powers(m.bdf_order, alpha, beta=m.beta)
-        s = sigma.size
-        if sigma.size:
-            if sigma.size > N - 1:
-                raise ValueError(
-                    f"starting weights require at least {s + 1} grid points: "
-                    f"only {N} were provided"
-                )
+    sigma = lubich_starting_powers(m.bdf_order, alpha, beta=m.beta)
+    if (s := sigma.size) != 0:
+        if s > N - 1:
+            raise ValueError(
+                f"starting weights require at least {s + 1} grid points: "
+                f"only {N} were provided"
+            )
 
-            omega = lubich_starting_weights(w, sigma, alpha)
-            qf[1:] += dxa * (omega @ fx[1 : s + 1])
+        omega = lubich_starting_weights(w, sigma, alpha)
+        qf[1:] += dxa * (omega @ fx[1 : s + 1])
 
     # add back I^alpha[f(0)] to match the original function
     if f0_is_finite:
