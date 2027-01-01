@@ -137,6 +137,9 @@ def diethelm_starting_powers(
     """
     from math import floor
 
+    if dtype is None:
+        dtype = np.dtype(np.float64)
+
     a = abs(alpha)
     limit = order - 1
     result = []
@@ -145,7 +148,7 @@ def diethelm_starting_powers(
         jmax = floor((limit - i) / a)
         result.extend(i + a * j for j in range(jmax + 1))
 
-    return np.array(np.unique(result), dtype=dtype)
+    return np.asarray(np.unique(result), dtype=dtype)
 
 
 def lubich_starting_powers(
@@ -175,6 +178,9 @@ def lubich_starting_powers(
     if isinstance(beta, (int, float)):
         beta = (beta,)
 
+    if dtype is None:
+        dtype = np.dtype(np.float64)
+
     if not beta:
         return np.array([], dtype=dtype)
 
@@ -189,7 +195,9 @@ def lubich_starting_powers(
 
         result.append(q + beta_i - 1)
 
-    return np.unique(np.hstack(result))
+    # NOTE: need to wrap here to preserve dtype -- otherwise an `np.int64` dtype
+    # with a floating point `beta` would incorrectly give a `float64` result
+    return np.asarray(np.unique(np.hstack(result)), dtype=dtype)
 
 
 # }}}
