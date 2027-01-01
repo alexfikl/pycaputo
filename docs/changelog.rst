@@ -14,6 +14,8 @@ Features
   :class:`~pycaputo.implicit.ScipySolver`) instead of a ``source_jac``;
   the old ``pycaputo.implicit.solve`` function and per-method ``solve()``
   overrides have been removed.
+* Implement the Lubich :class:`~pycaputo.quadrature.riemann_liouville.BDF`
+  methods for Riemann-Liouville quadrature.
 
 Fixes
 ^^^^^
