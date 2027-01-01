@@ -19,7 +19,7 @@ if TYPE_CHECKING:
 
     from numpy.typing import DTypeLike
 
-    from pycaputo.typing import Array1D
+    from pycaputo.typing import Array1D, Array2D
 
 # {{{ FLMM: Starting Weights
 
@@ -151,6 +151,12 @@ def diethelm_starting_powers(
     return np.asarray(np.unique(result), dtype=dtype)
 
 
+# }}}
+
+
+# {{{ backward differentiation formulas
+
+
 def lubich_starting_powers(
     order: int,
     alpha: float,
@@ -160,17 +166,24 @@ def lubich_starting_powers(
 ) -> Array1D[np.floating[Any]]:
     r"""Generate monomial powers for the starting weights from [Lubich1986]_.
 
-    The proposed starting weights are given in Section 4.2 of [Lubich1986]_ as
+    The proposed starting weights are given in Section 4.2, Theorem 2.4 from
+    [Lubich1986]_ as
 
     .. math::
 
-        \sigma \in \{q + \beta - 1 \mid q \in \mathbb{N}_0,\;
-        q + \beta - 1 \le p - 1,\; q + \alpha + \beta - 1 < p\},
+        \sigma \in \{
+            q + \beta - 1 \mid
+            q \in \mathbb{N}_0,
+            q + \beta - 1 \le p - 1,
+            q + \alpha + \beta - 1 < p
+        \}.
 
-    according to Theorem 2.4 from [Lubich1986]_. In general multiple such
-    :math:`\beta` exist and choosing more can prove beneficial.
+    This is meant to model functions such as :math:`f(x) = x^{\beta - 1} g(x)`,
+    where :math:`g(x)` is smooth. If the singularity is known exactly, then
+    that :math:`\beta` should be used. Otherwise, choosing multiple values for
+    *beta* could be beneficial to improve accuracy.
 
-    :arg order: order of the LMM method.
+    :arg order: order of the FLMM method.
     :arg alpha: order of the fractional integral.
     """
     from math import floor
@@ -200,10 +213,64 @@ def lubich_starting_powers(
     return np.asarray(np.unique(np.hstack(result)), dtype=dtype)
 
 
-# }}}
+def lubich_starting_weights(
+    w: Array1D[np.floating[Any]],
+    sigma: Array1D[np.floating[Any]],
+    alpha: float,
+) -> Array2D[np.floating[Any]]:
+    r"""Construct starting weights following Section 4.2 of [Lubich1986]_.
 
+    The starting weights are defined by Eq. (4.1) from [Lubich1986]_ as
 
-# {{{ backward differentiation formulas
+    .. math::
+
+        \sum_{j = 1}^s w_{n, j} j^{\sigma_k}
+        =
+        \frac{\Gamma(\sigma_k + 1)}{\Gamma(\sigma_k + \alpha + 1)}
+        n^{\sigma_k + \alpha}
+        -
+        \sum_{j = 1}^n \omega_{n - j} j^{\sigma_k},
+
+    for :math:`k = 0, \dots, s - 1`. To use the powers from the paper, use
+    :func:`lubich_starting_powers` to compute *sigma*.
+
+    :arg w: convolution weights :math:`\omega_j` of an FLMM for the fractional
+        integral of order :math:`\alpha`.
+    :arg sigma: an array of monomial powers for which the starting weights are exact.
+    :arg alpha: order of the fractional integral to approximate.
+
+    :returns: an array of shape ``(N - 1, s)`` containing the starting weights.
+    """
+    from scipy.special import gamma
+
+    s = sigma.size
+    npoints = max(w.size - 1, 0)
+    if s == 0 or npoints == 0:
+        return np.empty((npoints, s), dtype=w.dtype)
+
+    # construct the Vandermonde matrix on the one-indexed nodes
+    j = np.arange(1, s + 1, dtype=w.dtype)
+    V = j[None, :] ** sigma[:, None]
+    assert np.all(np.isfinite(V))
+
+    # compute right-hand side
+    j = np.arange(1, w.size, dtype=w.dtype)
+    jsigma = j[None, :] ** sigma[:, None]
+
+    rhs = np.empty((s, npoints), dtype=w.dtype)
+    scale = gamma(sigma + 1) / gamma(sigma + alpha + 1)
+    for n in range(1, w.size):
+        conv = jsigma[:, :n] @ w[:n][::-1]
+        rhs[:, n - 1] = scale * n ** (sigma + alpha) - conv
+
+    # solve: each system is at most 6x6 for [Lubich1986], so this is fine
+    # conditioning wise, unlike [Diethelm2006] which might have bigger matrices.
+    omega = np.linalg.solve(V, rhs)
+
+    assert omega.dtype == w.dtype
+    assert np.all(np.isfinite(omega))
+
+    return omega.T
 
 
 def lubich_bdf_weights(alpha: float, order: int, n: int) -> Array1D[np.floating[Any]]:
@@ -211,8 +278,7 @@ def lubich_bdf_weights(alpha: float, order: int, n: int) -> Array1D[np.floating[
 
     Table 1 from [Lubich1986]_ gives the generating functions. The weights
     constructed here are the coefficients of the Taylor expansion of the
-    generating functions. In particular, the generating functions are given
-    by
+    generating functions. In particular, the generating functions are given by
 
     .. math::
 
@@ -241,11 +307,11 @@ def lubich_bdf_weights(alpha: float, order: int, n: int) -> Array1D[np.floating[
     :returns: an array of shape ``(n + 1,)`` of quadrature weights.
     """
     if order <= 0:
-        raise ValueError(f"Negative orders are not supported: {order}")
+        raise ValueError(f"negative orders are not supported: {order}")
 
     if n <= order:
         raise ValueError(
-            f"Number of points '{n}' cannot be smaller than the order '{order}'"
+            f"number of points '{n}' cannot be smaller than the order '{order}'"
         )
 
     if order == 1:
@@ -372,7 +438,7 @@ def newton_gregory_weights(alpha: float, k: int, n: int) -> Array1D[np.floating[
     :arg n: number of truncated terms in the power series of :math:`w^\alpha_k(\zeta)`.
     """
     if k != 1:
-        raise ValueError(f"Only 2-term truncations are supported: '{k + 1}'")
+        raise ValueError(f"only 2-term truncations are supported: '{k + 1}'")
 
     omega = np.empty(n + 1)
     omega[0] = 1.0

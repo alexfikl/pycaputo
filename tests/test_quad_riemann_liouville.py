@@ -61,12 +61,12 @@ def qf_test(
         ("Trapezoidal", "stretch"),
         ("Simpson", "uniform"),
         ("CubicHermite", "uniform"),
-        ("Lubich1", "uniform"),
-        # ("Lubich2", "uniform"),
-        # ("Lubich3", "uniform"),
-        # ("Lubich4", "uniform"),
-        # ("Lubich5", "uniform"),
-        # ("Lubich6", "uniform"),
+        ("BDF1", "uniform"),
+        # ("BDF2", "uniform"),
+        # ("BDF3", "uniform"),
+        # ("BDF4", "uniform"),
+        # ("BDF5", "uniform"),
+        # ("BDF6", "uniform"),
     ],
 )
 @pytest.mark.parametrize("alpha", [0.1, 0.5, 1.25, 2.5, 7.75])
@@ -96,9 +96,9 @@ def test_riemann_liouville_quad(
     elif name == "CubicHermite":
         meth = riemann_liouville.CubicHermite(-alpha)
         order = 4.0
-    elif name.startswith("Lubich"):
+    elif name.startswith("BDF"):
         order = int(name[6:])
-        meth = riemann_liouville.Lubich(-alpha, quad_order=order, beta=np.inf)
+        meth = riemann_liouville.BDF(-alpha, bdf_order=order, beta=np.inf)
     else:
         raise ValueError(f"Unsupported method: '{name}'")
 

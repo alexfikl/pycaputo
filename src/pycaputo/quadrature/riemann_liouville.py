@@ -493,13 +493,13 @@ def _quad_rl_spline(
 # }}}
 
 
-# {{{ Lubich
+# {{{ BDF
 
 
 @dataclass(frozen=True)
-class Lubich(RiemannLiouvilleMethod):
-    r"""Riemann-Liouville integral approximation using the convolution quadratures
-    of [Lubich1986]_.
+class BDF(RiemannLiouvilleMethod):
+    r"""Riemann-Liouville integral approximation using the linear multistep
+    methods of [Lubich1986]_.
 
     This method is described in detail in [Lubich1986]_ and allows approximations
     of the form
@@ -517,10 +517,10 @@ class Lubich(RiemannLiouvilleMethod):
     These quadrature methods are modelled on the Backward Differencing Formulas
     (BDF) and only support orders up to :math:`6`.
 
-    This quadrature method only supports on uniform grids.
+    This quadrature method only supports uniform grids.
     """
 
-    quad_order: int
+    bdf_order: int
     """The order of the convolution quadrature method. Only orders up to 6 are
     currently supported, see :func:`~pycaputo.generating_functions.lubich_bdf_weights`
     for additional details.
@@ -538,9 +538,9 @@ class Lubich(RiemannLiouvilleMethod):
         def __post_init__(self) -> None:
             super().__post_init__()
 
-            if not 1 <= self.quad_order <= 6:
+            if not 1 <= self.bdf_order <= 6:
                 raise ValueError(
-                    f"Only orders 1 <= q <= 6 are supported: {self.quad_order}"
+                    f"Only orders 1 <= q <= 6 are supported: {self.bdf_order}"
                 )
 
             if (
@@ -553,12 +553,12 @@ class Lubich(RiemannLiouvilleMethod):
     @property
     @override
     def name(self) -> str:
-        return "RLConv"
+        return "RLBDF"
 
 
-@quad.register(Lubich)
+@quad.register(BDF)
 def _quad_rl_conv(
-    m: Lubich,
+    m: BDF,
     f: ArrayOrScalarFunction,
     p: Points,
 ) -> Array1D[np.floating[Any]]:
@@ -580,9 +580,9 @@ def _quad_rl_conv(
     qf = np.empty_like(fx)
     qf[0] = np.nan
 
-    w = lubich_bdf_weights(alpha, m.quad_order, p.size)
+    w = lubich_bdf_weights(alpha, m.bdf_order, p.size)
     if np.isfinite(m.beta):
-        sigma = lubich_starting_powers(m.quad_order, alpha, beta=m.beta)
+        sigma = lubich_starting_powers(m.bdf_order, alpha, beta=m.beta)
         omegas = lmm_starting_weights(w, sigma, alpha)
 
         s = sigma.size
@@ -601,7 +601,7 @@ def _quad_rl_conv(
 # }}}
 
 
-# {{{
+# {{{ DiffusiveRiemannLiouvilleMethod
 
 
 @dataclass(frozen=True)
