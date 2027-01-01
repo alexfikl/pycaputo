@@ -557,43 +557,68 @@ class BDF(RiemannLiouvilleMethod):
 
 
 @quad.register(BDF)
-def _quad_rl_conv(
+def _quad_rl_bdf(
     m: BDF,
     f: ArrayOrScalarFunction,
     p: Points,
 ) -> Array1D[np.floating[Any]]:
+
     from pycaputo.grid import UniformPoints
 
     if not isinstance(p, UniformPoints):
-        raise TypeError(f"Only uniforms points are supported: '{type(p).__name__}'")
-
-    from pycaputo.generating_functions import (
-        lmm_starting_weights,
-        lubich_bdf_weights,
-        lubich_starting_powers,
-    )
+        raise TypeError(f"only uniforms points are supported: '{type(p).__name__}'")
 
     fx = f(p.x) if is_scalar_function(f) else f
+    assert np.all(np.isfinite(fx[1:]))
+
     alpha = -m.alpha
     dxa = p.dx[0] ** alpha
+    N = p.size
+
+    # NOTE: we only support singular f if `0 < beta < 1`
+    f0 = fx[0]
+    f0_is_finite = np.isfinite(f0)
+    if not f0_is_finite and not (np.isfinite(m.beta) and m.beta < 1.0):
+        raise ValueError(
+            f"non-finite values at x = 0 require a finite beta < 1: beta is {m.beta}"
+        )
+
+    # NOTE: integrate `f - f(0)` to comply with the f(0) = 0 requirement in Lubich
+    if f0_is_finite:
+        fx -= f0
+    fx[0] = 0.0
 
     qf = np.empty_like(fx)
     qf[0] = np.nan
 
-    w = lubich_bdf_weights(alpha, m.bdf_order, p.size)
+    from scipy.signal import fftconvolve
+
+    from pycaputo.generating_functions import (
+        lubich_bdf_weights,
+        lubich_starting_powers,
+        lubich_starting_weights,
+    )
+
+    w = lubich_bdf_weights(alpha, m.bdf_order, N - 1)
+    qf[1:] = dxa * fftconvolve(fx[1:], w[: N - 1], mode="full")[: N - 1]
+
+    # add starting weights corrections
     if np.isfinite(m.beta):
         sigma = lubich_starting_powers(m.bdf_order, alpha, beta=m.beta)
-        omegas = lmm_starting_weights(w, sigma, alpha)
-
         s = sigma.size
-        for n, omega in omegas:
-            qc = np.sum(w[:n][::-1] * fx[:n])
-            qs = np.sum(omega * fx[: s + 1])
+        if sigma.size:
+            if sigma.size > N - 1:
+                raise ValueError(
+                    f"starting weights require at least {s + 1} grid points: "
+                    f"only {N} were provided"
+                )
 
-            qf[n + s] = dxa * (qc + qs)
-    else:
-        for n in range(1, qf.size):
-            qf[n] = dxa * np.sum(w[:n][::-1] * fx[:n])
+            omega = lubich_starting_weights(w, sigma, alpha)
+            qf[1:] += dxa * (omega @ fx[1 : s + 1])
+
+    # add back I^alpha[f(0)] to match the original function
+    if f0_is_finite:
+        qf[1:] += f0 * p.x[1:] ** alpha / math.gamma(1.0 + alpha)
 
     return qf
 
