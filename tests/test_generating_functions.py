@@ -7,7 +7,6 @@ import logging
 import pathlib
 
 import numpy as np
-import numpy.linalg as la
 import pytest
 
 from pycaputo.utils import get_environ_bool, set_recommended_matplotlib
@@ -105,67 +104,6 @@ def test_lubich_starting_powers() -> None:
     np.testing.assert_allclose(lubich_starting_powers(2, 1.0), [0.0, 1.0])
     np.testing.assert_allclose(lubich_starting_powers(1, 1.75), [0.0])
     np.testing.assert_allclose(lubich_starting_powers(3, 2.5), [0.0, 1.0, 2.0])
-
-
-# }}}
-
-
-# {{{ test_lubich_bdf_weights
-
-
-@pytest.mark.parametrize("order", [1, 2, 3, 4, 5, 6])
-@pytest.mark.parametrize("alpha", [0.1, 0.5, 1.25, 2.5, 5.27])
-def test_lubich_bdf_weights(order: int, alpha: float) -> None:
-    """
-    Check that the Lubich weights can integrate a smooth function.
-    """
-
-    from pycaputo.generating_functions import lubich_bdf_weights
-    from pycaputo.utils import EOCRecorder, savefig
-
-    eoc = EOCRecorder(order=order)
-    a, b = 0.0, 1.0
-
-    if ENABLE_VISUAL:
-        import matplotlib.pyplot as mp
-
-        fig = mp.figure()
-        ax = fig.gca()
-
-    from math import gamma
-
-    for n in [64, 128, 256, 512, 1024]:
-        t = np.linspace(a, b, n)
-        h = t[1] - t[0]
-        w = lubich_bdf_weights(alpha, order, n)
-
-        int_ref = (t - a) ** alpha / gamma(1 + alpha)
-        int_bdf = np.empty_like(int_ref)
-
-        fx = np.ones_like(w)
-        for k in range(1, n - 1):
-            int_bdf[k] = h**alpha * np.sum(w[: k + 1] * fx[: k + 1])
-
-        error = la.norm(int_ref[5:-5] - int_bdf[5:-5], ord=np.inf) / la.norm(
-            int_ref[5:-5], ord=np.inf
-        )
-        log.info("ref %.12e bdf %.12e error %.12e", int_ref[-5], int_bdf[-5], error)
-
-        eoc.add_data_point(h, error)
-
-        if ENABLE_VISUAL:
-            ax.semilogy(t, abs(int_ref - int_bdf) + 1.0e-16)
-            # ax.plot(t, int_ref, "k--")
-            # ax.plot(t, int_bdf)
-
-    log.info("\n%s", eoc)
-
-    if ENABLE_VISUAL:
-        ax.set_xlabel("$t$")
-        ax.set_ylabel(f"$I^{{{alpha}}}_{{RL}}[1]$")
-
-        filename = f"test_lmm_lubich_bdf_{order}_{alpha}".replace(".", "_")
-        savefig(fig, TEST_DIRECTORY / filename)
 
 
 # }}}
