@@ -580,7 +580,7 @@ def _quad_rl_conv(
     qf = np.empty_like(fx)
     qf[0] = np.nan
 
-    w = lubich_bdf_weights(-alpha, m.quad_order, p.size)
+    w = lubich_bdf_weights(alpha, m.quad_order, p.size)
     if np.isfinite(m.beta):
         sigma = lubich_starting_powers(m.quad_order, alpha, beta=m.beta)
         omegas = lmm_starting_weights(w, sigma, alpha)

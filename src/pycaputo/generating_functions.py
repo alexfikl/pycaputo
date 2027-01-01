@@ -1,6 +1,13 @@
 # SPDX-FileCopyrightText: 2023 Alexandru Fikl <alexfikl@gmail.com>
 # SPDX-License-Identifier: MIT
 
+r"""Convolution weights and generating functions for FLMMs.
+
+Throughout this module, a positive :math:`\alpha` denotes the order of the
+fractional integral :math:`I^\alpha`, while a negative :math:`\alpha` denotes
+the corresponding fractional derivative.
+"""
+
 from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
@@ -30,29 +37,34 @@ def lmm_starting_weights(
     that they are exact for a series of monomials, which results in an accurate
     quadrature for functions of the form :math:`f(x) = f_i x^{\sigma_i} +
     x^{\beta} g(x)`, where :math:`g` is smooth and :math:`\beta < p`
-    (see Remark 3.6 in [Li2020]_). This ensures that the Taylor expansion near
-    the origin is sufficiently accurate.
+    (see Remark 3.6 and Eq. (3.49) in [Li2020]_). This ensures that the Taylor
+    expansion near the origin is sufficiently accurate.
 
     Therefore, they are obtained by solving
 
     .. math::
 
-        \sum_{k = 0}^s w_{mk} k^{\sigma_q} =
-        \frac{\Gamma(\sigma_q +1)}{\Gamma(\sigma_q + \alpha + 1)}
-        m^{\sigma_q + \alpha} -
-        \sum_{k = 0}^s w_{n - k} k^{\sigma_q}
+        \sum_{j = 0}^s w_{n, j} j^{\sigma_q}
+        =
+        \frac{\Gamma(\sigma_q + 1)}{\Gamma(\sigma_q + \alpha + 1)}
+        n^{\sigma_q + \alpha}
+        -
+        \sum_{j = 1}^n \omega_{n - j} j^{\sigma_q}
 
-    for a set of :math:`\sigma_q` powers. In the simplest case, we can just set
-    :math:`\sigma \in \{0, 1, \dots, p - 1\}` and obtain integer powers. Other
-    values can be chosen depending on the behaviour of :math:`f(x)` near the origin.
+    for a set of :math:`\sigma_q` powers, where :math:`\omega_j` are the
+    convolution weights and :math:`w_{n, j}` are the starting weights. In the
+    simplest case, we can just set :math:`\sigma \in \{0, 1, \dots, p - 1\}`
+    and obtain integer powers. Other values can be chosen depending on the
+    behaviour of :math:`f(x)` near the origin.
 
     Note that the starting weights are only computed for :math:`m \ge s`.
     The initial :math:`s` steps are expected to be computed in some other
     fashion.
 
-    :arg w: convolution weights of an FLMM.
+    :arg w: convolution weights :math:`\omega_j` of an FLMM for the fractional
+        integral of order :math:`\alpha`.
     :arg sigma: an array of monomial powers for which the starting weights are exact.
-    :arg alpha: order of the fractional derivative to approximate.
+    :arg alpha: order of the fractional integral to approximate.
     :arg atol: absolute tolerance used for the GMRES solver. If *None*, an
         exact LU-based solver is used instead (see Section 3.2 in [Diethelm2006]_
         for a discussion of these methods).
@@ -104,7 +116,7 @@ def diethelm_starting_powers(order: int, alpha: float) -> Array1D[np.floating[An
     returns only unique powers.
 
     :arg order: order of the LMM method.
-    :arg alpha: order of the fractional operator.
+    :arg alpha: order of the fractional integral.
     """
     from itertools import product
 
@@ -126,15 +138,14 @@ def lubich_starting_powers(
 
     .. math::
 
-        \sigma \in \{i + \beta - 1 \mid q \le p - 1\},
+        \sigma \in \{q + \beta - 1 \mid q \in \mathbb{N}_0,\;
+        q + \beta - 1 \le p - 1,\; q + \alpha + \beta - 1 < p\},
 
-    where :math:`\beta` is chosen such that :math:`q + \beta - 1 \le p - 1`
-    and :math:`q + \alpha + \beta - 1 < p`, according to Theorem 2.4 from
-    [Lubich1986]_. In general multiple such :math:`\beta` exist and choosing
-    more can prove beneficial.
+    according to Theorem 2.4 from [Lubich1986]_. In general multiple such
+    :math:`\beta` exist and choosing more can prove beneficial.
 
     :arg order: order of the LMM method.
-    :arg alpha: order of the fractional operator.
+    :arg alpha: order of the fractional integral.
     """
     from math import floor
 
@@ -150,7 +161,7 @@ def garrappa_starting_powers(order: int, alpha: float) -> Array1D[np.floating[An
     `FLMM2 <https://www.mathworks.com/matlabcentral/fileexchange/47081-flmm2>`__.
 
     :arg order: order of the LMM method.
-    :arg alpha: order of the fractional operator.
+    :arg alpha: order of the fractional integral.
     """
     from math import ceil, floor
 
@@ -181,26 +192,28 @@ def lubich_bdf_weights(alpha: float, order: int, n: int) -> Array1D[np.floating[
     .. math::
 
         w^\alpha_p(\zeta) \triangleq
-            \left(\sum_{k = 1}^p \frac{1}{k} (1 - \zeta)^k\right)^\alpha.
+            \left(\sum_{k = 1}^p \frac{1}{k} (1 - \zeta)^k\right)^{-\alpha}.
 
-    The corresponding weights also have an explicit formulation based on the
-    recursion formula (see Theorem 4 in [Garrappa2015b]_)
+    The corresponding weights can be computed from the recursion formula
+    (see Theorem 4 in [Garrappa2015b]_)
 
     .. math::
 
         w^\alpha_k \triangleq \frac{1}{k c_0} \sum_{j = 0}^{k - 1}
-            (\alpha (k - j) - j) c_{k - j} w^\alpha_j
+            (-\alpha (k - j) - j) c_{k - j} w^\alpha_j
 
     where :math:`c_k` represent the coefficients of :math:`\zeta^k` in the
-    generating function. While this formulae are valid for larger order :math:`p`,
-    we restrict here to a maximum order of 6, as the classical BDF methods of
-    larger orders are not stable.
+    generating function (with :math:`c_k = 0` for :math:`k > p`). While this
+    formula is valid for larger order :math:`p`, we restrict here to a maximum
+    order of 6, as the classical BDF methods of larger orders are not stable.
 
-    :arg alpha: power of the generating function, where a positive value is
+    :arg alpha: order of the fractional operator, where a positive value is
         used to approximate the integral and a negative value is used to
         approximate the derivative.
     :arg order: order of the method, only :math:`1 \le p \le 6` is supported.
-    :arg n: number of truncated terms in the power series of :math:`w^\alpha_k(\zeta)`.
+    :arg n: highest index of the coefficients
+
+    :returns: an array of shape ``(n + 1,)`` of quadrature weights.
     """
     if order <= 0:
         raise ValueError(f"Negative orders are not supported: {order}")
@@ -233,23 +246,18 @@ def lubich_bdf_weights(alpha: float, order: int, n: int) -> Array1D[np.floating[
     else:
         raise ValueError(f"Unsupported order '{order}'")
 
-    import scipy.special as ss
-
     w = np.empty(n + 1)
     indices = np.arange(n + 1)
 
-    if order == 1:
-        return np.array(ss.poch(indices, alpha - 1) / ss.gamma(alpha))  # ty: ignore[no-matching-overload]
-    else:
-        w[0] = c[0] ** -alpha
-        for k in range(1, n + 1):
-            min_j = max(0, k - c.size + 1)
-            max_j = k
+    w[0] = c[0] ** -alpha
+    for k in range(1, n + 1):
+        min_j = max(0, k - c.size + 1)
+        max_j = k
 
-            j = indices[min_j:max_j]
-            omega = -(alpha * (k - j) + j) * c[1 : k + 1][::-1]
+        j = indices[min_j:max_j]
+        omega = -(alpha * (k - j) + j) * c[1 : k + 1][::-1]
 
-            w[k] = np.sum(omega * w[min_j:max_j]) / (k * c[0])
+        w[k] = np.sum(omega * w[min_j:max_j]) / (k * c[0])
 
     return w
 
@@ -275,7 +283,7 @@ def trapezoidal_weights(alpha: float, n: int) -> Array1D[np.floating[Any]]:
     which expands into an infinite series. This function truncates that series
     to the first *n* terms, which give the desired weights.
 
-    :arg alpha: power of the generating function, where a positive value is
+    :arg alpha: order of the fractional operator, where a positive value is
         used to approximate the integral and a negative value is used to
         approximate the derivative.
     :arg n: number of truncated terms in the power series of :math:`w^\alpha_k(\zeta)`.
@@ -332,7 +340,7 @@ def newton_gregory_weights(alpha: float, k: int, n: int) -> Array1D[np.floating[
     scheme, the generating function :math:`w^\alpha_k(\zeta)` is the one that
     is truncated.
 
-    :arg alpha: power of the generating function, where a positive value is
+    :arg alpha: order of the fractional operator, where a positive value is
         used to approximate the integral and a negative value is used to
         approximate the derivative.
     :arg k: number of truncated terms in the power series of :math:`G^\alpha_k(\zeta)`.
