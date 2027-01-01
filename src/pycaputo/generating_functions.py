@@ -241,6 +241,7 @@ def lubich_starting_weights(
 
     :returns: an array of shape ``(N - 1, s)`` containing the starting weights.
     """
+    from scipy.signal import fftconvolve
     from scipy.special import gamma
 
     s = sigma.size
@@ -254,14 +255,13 @@ def lubich_starting_weights(
     assert np.all(np.isfinite(V))
 
     # compute right-hand side
-    j = np.arange(1, w.size, dtype=w.dtype)
-    jsigma = j[None, :] ** sigma[:, None]
-
-    rhs = np.empty((s, npoints), dtype=w.dtype)
+    n = np.arange(1, w.size, dtype=w.dtype)
+    jsigma = n[None, :] ** sigma[:, None]
     scale = gamma(sigma + 1) / gamma(sigma + alpha + 1)
-    for n in range(1, w.size):
-        conv = jsigma[:, :n] @ w[:n][::-1]
-        rhs[:, n - 1] = scale * n ** (sigma + alpha) - conv
+
+    rhs = np.asarray(scale[:, None] * jsigma * n[None, :] ** alpha, dtype=w.dtype)
+    for k in range(s):
+        rhs[k] -= fftconvolve(jsigma[k], w[:npoints], mode="full")[:npoints]
 
     # solve: each system is at most 6x6 for [Lubich1986], so this is fine
     # conditioning wise, unlike [Diethelm2006] which might have bigger matrices.
@@ -338,17 +338,20 @@ def lubich_bdf_weights(alpha: float, order: int, n: int) -> Array1D[np.floating[
         raise ValueError(f"Unsupported order '{order}'")
 
     w = np.empty(n + 1)
-    indices = np.arange(n + 1)
-
     w[0] = c[0] ** -alpha
-    for k in range(1, n + 1):
-        min_j = max(0, k - c.size + 1)
-        max_j = k
 
-        j = indices[min_j:max_j]
-        omega = -(alpha * (k - j) + j) * c[1 : k + 1][::-1]
+    p = c.size - 1
+    cl = c[1:]
+    lcoef = np.arange(1, p + 1, dtype=float) * (1.0 - alpha) * cl
+    c0_inv = 1.0 / c[0]
 
-        w[k] = np.sum(omega * w[min_j:max_j]) / (k * c[0])
+    for k in range(1, min(n, p - 1) + 1):
+        wk = w[k - 1 :: -1]
+        w[k] = (np.dot(lcoef[:k], wk) - k * np.dot(cl[:k], wk)) * c0_inv / k
+
+    for k in range(p, n + 1):
+        wk = w[k - p : k][::-1]
+        w[k] = (np.dot(lcoef, wk) - k * np.dot(cl, wk)) * c0_inv / k
 
     return w
 
