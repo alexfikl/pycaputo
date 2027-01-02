@@ -373,13 +373,15 @@ def trapezoidal_weights(alpha: float, n: int) -> Array1D[np.floating[Any]]:
             \frac{1}{2} \frac{1 + \zeta}{1 - \zeta}
         \right)^\alpha,
 
-    which expands into an infinite series. This function truncates that series
-    to the first *n* terms, which give the desired weights.
+    which expands into an infinite series. This function returns the truncation
+    of that series to its first *n + 1* terms (orders :math:`0` through *n*),
+    which give the desired weights.
 
     :arg alpha: order of the fractional operator, where a positive value is
         used to approximate the integral and a negative value is used to
         approximate the derivative.
-    :arg n: number of truncated terms in the power series of :math:`w^\alpha_k(\zeta)`.
+    :arg n: highest index of the coefficients in the power series of
+        :math:`w^\alpha(\zeta)`.
     """
 
     try:
@@ -418,29 +420,34 @@ def newton_gregory_weights(alpha: float, k: int, n: int) -> Array1D[np.floating[
     .. math::
 
         w^\alpha_k(\zeta) \triangleq
-            \frac{G^\alpha_k(\zeta)}{(1 - \zeta)^\alpha},
+            \frac{[(G(\zeta))^\alpha]_k}{(1 - \zeta)^\alpha},
 
-    where :math:`G^\alpha_k(\zeta)` is the :math:`k`-term truncated power
-    series expansion of
+    where :math:`[(G(\zeta))^\alpha]_k` is the truncated power series
+    expansion of
 
     .. math::
 
-        G^\alpha(\zeta) = \left(\frac{1 - \zeta}{\log \zeta}\right)^\alpha.
+        (G(\zeta))^\alpha = \left(\frac{\zeta - 1}{\log \zeta}\right)^\alpha
+
+    around :math:`\zeta = 1`, keeping terms up to :math:`(1 - \zeta)^k`.
 
     Note that this is not a classic expansion in the sense of [Lubich1986]_
-    because the :math:`G^\alpha_k(\zeta)` function is first raised to the
-    :math:`\alpha` power and then truncated to :math:`k` terms. In a standard
-    scheme, the generating function :math:`w^\alpha_k(\zeta)` is the one that
-    is truncated.
+    because the :math:`G(\zeta)` function is first raised to the
+    :math:`\alpha` power and then truncated to :math:`k + 1` terms. In a
+    standard scheme, the generating function :math:`w^\alpha_k(\zeta)` is the
+    one that is truncated.
 
     :arg alpha: order of the fractional operator, where a positive value is
         used to approximate the integral and a negative value is used to
         approximate the derivative.
-    :arg k: number of truncated terms in the power series of :math:`G^\alpha_k(\zeta)`.
-    :arg n: number of truncated terms in the power series of :math:`w^\alpha_k(\zeta)`.
+    :arg k: degree of the truncated power series expansion of
+        :math:`(G(\zeta))^\alpha`. Only ``k = 1`` (a two-term truncation) is
+        currently supported.
+    :arg n: highest index of the coefficients in the power series of
+        :math:`w^\alpha_k(\zeta)`.
     """
     if k != 1:
-        raise ValueError(f"only 2-term truncations are supported: '{k + 1}'")
+        raise ValueError(f"only 2-term truncations (k = 1) are supported: got k = {k}")
 
     omega = np.empty(n + 1)
     omega[0] = 1.0
