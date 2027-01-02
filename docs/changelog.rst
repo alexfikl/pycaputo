@@ -28,6 +28,10 @@ Fixes
 * Clarify that the ``AtanganaSeda2`` and ``AtanganaSeda3`` methods are first-order
   for all fractional orders due to the use of first-order extrapolation. The
   derivation in [Atangana2021]_ is not correct here.
+* Fix :func:`~pycaputo.controller.make_fixed_controller` using a larger time step
+  than requested when ``dt`` does not exactly divide the time interval. This also
+  changes the number of steps in
+  :func:`~pycaputo.controller.make_graded_controller` when ``dt`` is given.
 
 pycaputo 0.11.0 (December 4, 2026)
 ----------------------------------

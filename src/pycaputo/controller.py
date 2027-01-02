@@ -54,6 +54,26 @@ def _hairer_norm(
     raise ValueError(f"Unknown norm order: {p!r}")
 
 
+def _get_time_step_count(dt: float, tstart: float, tfinal: float) -> int:
+    """Smallest number of equal steps, of size at most *dt*, that cover the
+    interval ``[tstart, tfinal]``.
+    """
+    from math import ceil, isclose
+
+    # NOTE: the ratio can be slightly off when it should be an integer, e.g.
+    # `0.3 / 0.1 = 2.9999999999999996`, so that is checked before rounding up. The
+    # absolute tolerance is for the cancellation errors when `tstart` is large
+    ratio = (tfinal - tstart) / dt
+    nsteps = round(ratio)
+
+    eps = np.finfo(np.float64).eps
+    atol = 4.0 * eps * max(abs(tstart), abs(tfinal)) / abs(dt)
+    if isclose(ratio, nsteps, rel_tol=1.0e-10, abs_tol=atol):
+        return nsteps
+
+    return ceil(ratio)
+
+
 def _normalize_time_span_triple(
     dt: float,
     tstart: float = 0.0,
@@ -70,10 +90,10 @@ def _normalize_time_span_triple(
         if tf < tfinal:
             tfinal = tf
         else:
-            nsteps = int((tfinal - tstart) / dt)
+            nsteps = min(nsteps, _get_time_step_count(dt, tstart, tfinal))
             dt = (tfinal - tstart) / nsteps
     elif tfinal is not None:
-        nsteps = int((tfinal - tstart) / dt)
+        nsteps = _get_time_step_count(dt, tstart, tfinal)
         dt = (tfinal - tstart) / nsteps
     elif nsteps is not None:
         tfinal = tstart + nsteps * dt

@@ -448,6 +448,50 @@ def test_fixed_controller() -> None:
 # }}}
 
 
+# {{{ test_fixed_controller_time_step
+
+
+@pytest.mark.parametrize(
+    ("dt", "tstart", "tfinal", "nsteps"),
+    [
+        # NOTE: (tfinal - tstart) / dt is an integer up to rounding errors
+        (0.1, 0.0, 0.3, 3),
+        (0.1, 0.0, 0.6, 6),
+        (0.1, 0.0, 1.0, 10),
+        (0.01, 0.0, 0.29, 29),
+        (0.1, 100.0, 100.3, 3),
+        (0.1, 1.0e6, 1.0e6 + 0.3, 3),
+        # NOTE: dt does not divide the interval
+        (0.3, 0.0, 1.0, 4),
+        (0.6, 0.0, 1.0, 2),
+        (2.0, 0.0, 1.0, 1),
+    ],
+)
+def test_fixed_controller_time_step(
+    dt: float, tstart: float, tfinal: float, nsteps: int
+) -> None:
+    """
+    Test that the :class:`FixedController` does not increase the time step.
+    """
+
+    from pycaputo.controller import make_fixed_controller
+
+    # NOTE: these *nsteps* reach *tfinal*, so they should not change the result
+    for max_nsteps in (None, nsteps, 1000):
+        c = make_fixed_controller(dt, tstart=tstart, tfinal=tfinal, nsteps=max_nsteps)
+        assert c.tfinal is not None
+        assert c.tfinal == tfinal
+        assert c.nsteps == nsteps
+        assert c.dt <= dt * (1.0 + 1.0e-9)
+        assert abs(c.tfinal - c.tstart - c.dt * c.nsteps) < 1.0e-15
+
+        # NOTE: the tolerance allows for rounding errors when *tstart* is large
+        _check_fixed_controller_evolution(c, c.dtinit, rtol=5.0e-9)
+
+
+# }}}
+
+
 # {{{ test_graded_controller
 
 
