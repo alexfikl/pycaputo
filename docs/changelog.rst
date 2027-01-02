@@ -16,6 +16,9 @@ Features
   overrides have been removed.
 * Implement the Lubich :class:`~pycaputo.quadrature.riemann_liouville.BDF`
   methods for Riemann-Liouville quadrature.
+* Implement Garrappa's :class:`~pycaputo.quadrature.riemann_liouville.TrapezoidalConvolution`
+  and :class:`~pycaputo.quadrature.riemann_liouville.NewtonGregory` methods for
+  Riemann-Liouville quadrature.
 
 Fixes
 ^^^^^
