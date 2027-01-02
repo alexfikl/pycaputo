@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING, Any
 import numpy as np
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator, Sequence
+    from collections.abc import Sequence
 
     from numpy.typing import DTypeLike
 
@@ -28,9 +28,7 @@ def lmm_starting_weights(
     w: Array1D[np.floating[Any]],
     sigma: Array1D[np.floating[Any]],
     alpha: float,
-    *,
-    atol: float | None = None,
-) -> Iterator[tuple[int, Array1D[np.floating[Any]]]]:
+) -> Array2D[np.floating[Any]]:
     r"""Constructs starting weights for a given set of weights *w* of a
     fractional-order linear multistep method (FLMM).
 
@@ -61,57 +59,53 @@ def lmm_starting_weights(
     \{0, 1, \dots, p - 1\}` and obtain integer powers. Other values can be
     chosen depending on the behaviour of :math:`f(x)` near the origin.
 
-    Note that the starting weights are only computed for :math:`n \ge s + 1`,
-    where :math:`s = \sigma.size - 1`. The initial :math:`s + 1` steps are
-    expected to be computed in some other fashion.
+    The starting weights are computed for every point :math:`n = 1, \dots,
+    N - 1`, where :math:`N = w.size`, including the initial points
+    :math:`n < \sigma.size`.
 
     :arg w: convolution weights :math:`\omega_j` of an FLMM for the fractional
         integral of order :math:`\alpha`.
     :arg sigma: an array of non-negative monomial powers for which the starting
         weights are exact.
     :arg alpha: order of the fractional integral to approximate.
-    :arg atol: absolute tolerance used for the GMRES solver. If *None*, an
-        exact LU-based solver is used instead (see Section 3.2 in [Diethelm2006]_
-        for a discussion of these methods).
 
-    :returns: the index and starting weights for every point :math:`n \ge s + 1`.
+    :returns: an array of shape ``(N - 1, s)`` containing the starting weights.
     """
 
-    from scipy.linalg import lu_factor, lu_solve
-    from scipy.sparse.linalg import gmres
+    from scipy.signal import fftconvolve
     from scipy.special import gamma
 
-    q = sigma.size
-    if q == 0:
-        return
+    s = sigma.size
+    npoints = max(w.size - 1, 0)
+    if s == 0 or npoints == 0:
+        return np.empty((npoints, s), dtype=w.dtype)
 
     if (smin := sigma[np.argmin(sigma)]) < 0:
         raise ValueError(f"negative starting powers are not supported: {smin}")
 
-    # construct the Vandermonde matrix
-    j = np.arange(q, dtype=w.dtype)
+    # construct the Vandermonde matrix on the zero-indexed nodes
+    j = np.arange(s, dtype=w.dtype)
     V = j[None, :] ** sigma[:, None]
     assert np.all(np.isfinite(V))
 
-    if atol is None:
-        lu_p = lu_factor(V)
-
+    # compute right-hand side
     j = np.arange(w.size, dtype=w.dtype)
-    jsigma = j[None, :] ** sigma[:, None]
+    n = j[1:]
 
-    for n in range(q, w.size):
-        conv = jsigma[:, : n + 1] @ w[: n + 1][::-1]
-        rhs = gamma(sigma + 1) / gamma(sigma + alpha + 1) * n ** (sigma + alpha) - conv
+    js = j[None, :] ** sigma[:, None]
+    scale = gamma(sigma + 1) / gamma(sigma + alpha + 1)
 
-        if atol is None:
-            omega = lu_solve(lu_p, rhs)
-        else:
-            omega, _ = gmres(V, rhs, atol=atol)  # ty: ignore[no-matching-overload]
+    rhs = np.asarray(scale[:, None] * js[:, 1:] * n[None, :] ** alpha, dtype=w.dtype)
+    for k in range(s):
+        rhs[k] -= fftconvolve(js[k], w, mode="full")[1 : w.size]
 
-        assert omega.dtype == w.dtype
-        assert np.all(np.isfinite(omega))
+    # solve
+    omega = np.linalg.solve(V, rhs)
 
-        yield n, omega
+    assert omega.dtype == w.dtype
+    assert np.all(np.isfinite(omega))
+
+    return omega.T
 
 
 def diethelm_starting_powers(
@@ -255,12 +249,13 @@ def lubich_starting_weights(
 
     # compute right-hand side
     n = np.arange(1, w.size, dtype=w.dtype)
-    jsigma = n[None, :] ** sigma[:, None]
+
+    js = n[None, :] ** sigma[:, None]
     scale = gamma(sigma + 1) / gamma(sigma + alpha + 1)
 
-    rhs = np.asarray(scale[:, None] * jsigma * n[None, :] ** alpha, dtype=w.dtype)
+    rhs = np.asarray(scale[:, None] * js * n[None, :] ** alpha, dtype=w.dtype)
     for k in range(s):
-        rhs[k] -= fftconvolve(jsigma[k], w[:npoints], mode="full")[:npoints]
+        rhs[k] -= fftconvolve(js[k], w[:npoints], mode="full")[:npoints]
 
     # solve: each system is at most 6x6 for [Lubich1986], so this is fine
     # conditioning wise, unlike [Diethelm2006] which might have bigger matrices.

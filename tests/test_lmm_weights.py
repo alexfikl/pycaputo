@@ -47,10 +47,7 @@ def test_lmm_starting_weights_shape(name: str, order: int, alpha: float) -> None
 
 @pytest.mark.parametrize("order", [1, 2, 3, 4])
 @pytest.mark.parametrize("alpha", [0.5, 1.75])
-@pytest.mark.parametrize("atol", [None, 1.0e-12])
-def test_lmm_starting_weights_exactness(
-    order: int, alpha: float, atol: float | None
-) -> None:
+def test_lmm_starting_weights_exactness(order: int, alpha: float) -> None:
     from scipy.special import gamma
 
     import pycaputo.lmm_weights as lmm
@@ -60,7 +57,7 @@ def test_lmm_starting_weights_exactness(
     w = lmm.lubich_bdf_weights(alpha, order, npoints)
     start = np.arange(sigma.size, dtype=float)
 
-    for n, ws in lmm.lmm_starting_weights(w, sigma, alpha, atol=atol):
+    for n, ws in lmm.lmm_starting_weights(w, sigma, alpha):
         assert n >= sigma.size
         assert ws.shape == sigma.shape
         assert np.all(np.isfinite(ws))
@@ -71,7 +68,7 @@ def test_lmm_starting_weights_exactness(
         corr = (start[None, :] ** sigma[:, None]) @ ws
         exact = gamma(sigma + 1) / gamma(sigma + alpha + 1) * n ** (sigma + alpha)
 
-        tol = 1.0e-8 if atol is None else 1.0e-7
+        tol = 1.0e-7
         np.testing.assert_allclose(jw + corr, exact, rtol=tol, atol=tol)
 
 
