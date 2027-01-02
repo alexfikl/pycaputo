@@ -51,7 +51,8 @@ class RiemannLiouvilleMethod(QuadratureMethod):
 
 @dataclass(frozen=True)
 class Rectangular(RiemannLiouvilleMethod):
-    r"""Riemann-Liouville integral approximation using the rectangular formula.
+    r"""Riemann-Liouville integral approximation using the rectangular product
+    integration formula.
 
     The rectangular formula is derived in Section 3.1.(I) from [Li2020]_ for
     general non-uniform grids.
@@ -107,7 +108,8 @@ def _quad_rl_rect(
 
 @dataclass(frozen=True)
 class Trapezoidal(RiemannLiouvilleMethod):
-    r"""Riemann-Liouville integral approximation using the trapezoidal formula.
+    r"""Riemann-Liouville integral approximation using the trapezoidal
+    product integration formula.
 
     The trapezoidal formula is derived in Section 3.1.(II) from [Li2020]_ for
     general non-uniform grids.
@@ -174,7 +176,8 @@ def _quad_rl_trap(
 
 @dataclass(frozen=True)
 class Simpson(RiemannLiouvilleMethod):
-    r"""Riemann-Liouville integral approximation using Simpson's method.
+    r"""Riemann-Liouville integral approximation using Simpson's product
+    integration method.
 
     This method is described in more detail in Section 3.3.(III) of [Li2020]_
     for uniform grids.
@@ -559,7 +562,6 @@ def _quad_rl_bdf(
     f: ArrayOrScalarFunction,
     p: Points,
 ) -> Array1D[np.floating[Any]]:
-
     from pycaputo.grid import UniformPoints
 
     if not isinstance(p, UniformPoints):
@@ -616,6 +618,127 @@ def _quad_rl_bdf(
         qf[1:] += f0 * p.x[1:] ** alpha / math.gamma(1.0 + alpha)
 
     return qf
+
+
+# }}}
+
+
+# {{{ ConvolutionTrapezoidal
+
+
+@dataclass(frozen=True)
+class TrapezoidalConvolution(RiemannLiouvilleMethod):
+    r"""Riemann-Liouville integral approximation using the convolution quadrature-based
+    trapezoidal method from [Garrappa2015b]_.
+
+    This method is described in Section 4.1 from [Garrappa2015b]_ and follows
+    the convolution quadrature methodology of :class:`BDF`. The method is similar
+    to :class:`NewtonGregory`, but has improved stability (especially for
+    :math:`\alpha > 1`).
+
+    The quadrature method is second-order and only supports uniform grids.
+    """
+
+    @property
+    @override
+    def name(self) -> str:
+        return "RLTrapConv"
+
+
+def _quad_rl_lmm(
+    m: RiemannLiouvilleMethod,
+    f: ArrayOrScalarFunction,
+    p: Points,
+    w: Array1D[np.floating[Any]],
+) -> Array1D[np.floating[Any]]:
+    from scipy.signal import fftconvolve
+
+    fx = f(p.x) if is_scalar_function(f) else f
+    assert np.all(np.isfinite(fx))
+
+    alpha = -m.alpha
+    dxa = p.dx[0] ** alpha
+    N = p.size
+
+    # integrate with standard weights
+    qf = dxa * fftconvolve(fx, w[:N], mode="full")[:N]
+    qf[0] = np.nan
+
+    # add correcting standard weights
+    from pycaputo.lmm_weights import diethelm_starting_powers, diethelm_starting_weights
+
+    sigma = diethelm_starting_powers(2, alpha)
+    if (s := sigma.size) != 0:
+        if s > N:
+            raise ValueError(
+                f"starting weights require at least {s} grid points: "
+                f"only {N} were provided"
+            )
+
+        omega = diethelm_starting_weights(w, sigma, alpha)
+        qf[1:] += dxa * (omega @ fx[:s])
+
+    return qf
+
+
+@quad.register(TrapezoidalConvolution)
+def _quad_rl_lmm_trapezoidal(
+    m: TrapezoidalConvolution,
+    f: ArrayOrScalarFunction,
+    p: Points,
+) -> Array1D[np.floating[Any]]:
+    from pycaputo.grid import UniformPoints
+
+    if not isinstance(p, UniformPoints):
+        raise TypeError(f"only uniforms points are supported: '{type(p).__name__}'")
+
+    from pycaputo.lmm_weights import trapezoidal_weights
+
+    w = trapezoidal_weights(-m.alpha, p.size - 1)
+    return _quad_rl_lmm(m, f, p, w)
+
+
+# }}}
+
+
+# {{{ NewtonGregory
+
+
+@dataclass(frozen=True)
+class NewtonGregory(RiemannLiouvilleMethod):
+    r"""Riemann-Liouville integral approximation using the convolution quadrature-based
+    Newton-Gregory method from [Garrappa2015b]_.
+
+    This method is described in Section 4.2 from [Garrappa2015b]_ and follows
+    the convolution quadrature methodology of :class:`BDF`. The method is similar
+    to :class:`TrapezoidalConvolution`, but has worse stability (especially
+    for :math:`\alpha > 1`). The method can have better accuracy, as shown in
+    Table 3 from [Garrappa2015b]_.
+
+    The quadrature method is second-order and only supports uniform grids.
+    """
+
+    @property
+    @override
+    def name(self) -> str:
+        return "RLNG"
+
+
+@quad.register(NewtonGregory)
+def _quad_rl_lmm_newton_gregory(
+    m: NewtonGregory,
+    f: ArrayOrScalarFunction,
+    p: Points,
+) -> Array1D[np.floating[Any]]:
+    from pycaputo.grid import UniformPoints
+
+    if not isinstance(p, UniformPoints):
+        raise TypeError(f"only uniforms points are supported: '{type(p).__name__}'")
+
+    from pycaputo.lmm_weights import newton_gregory_weights
+
+    w = newton_gregory_weights(-m.alpha, 1, p.size - 1)
+    return _quad_rl_lmm(m, f, p, w)
 
 
 # }}}
