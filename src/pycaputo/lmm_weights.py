@@ -384,25 +384,24 @@ def trapezoidal_weights(alpha: float, n: int) -> Array1D[np.floating[Any]]:
         :math:`w^\alpha(\zeta)`.
     """
 
-    try:
-        from scipy.fft import fft, ifft
-    except ImportError:
-        from numpy.fft import fft, ifft
+    # NOTE: the generating function from Section 4.1 in [Garrappa2015b]_ satisfies
+    #
+    #   (1 - z**2) w'(z) = 2 * alpha * w(z).
+    #
+    # Expanding both sides and matching terms gives the recurrence below. The
+    # paper recommends using an FFT, but that's O(n log n) compared to the O(N)
+    # recurrence. The Python loop may slow it down, but not anytime soon.
 
-    omega_1 = np.empty(n + 1)
-    omega_2 = np.empty(n + 1)
+    omega = np.empty(n + 1)
+    omega[0] = 2.0 ** (-alpha)
+    if n == 0:
+        return omega
 
-    omega_1[0] = omega_2[0] = 1.0
-    for k in range(1, n + 1):
-        omega_1[k] = ((alpha + 1) / k - 1) * omega_1[k - 1]
-        omega_2[k] = (1 + (alpha - 1) / k) * omega_2[k - 1]
+    omega[1] = 2.0 * alpha * omega[0]
+    for k in range(1, n):
+        omega[k + 1] = (2.0 * alpha * omega[k] + (k - 1) * omega[k - 1]) / (k + 1)
 
-    # FIXME: this looks like it can be done faster by using rfft?
-    omega_1_hat = fft(omega_1, 2 * omega_1.size)
-    omega_2_hat = fft(omega_2, 2 * omega_2.size)
-    omega = ifft(omega_1_hat * omega_2_hat)[: omega_1.size].real
-
-    return np.array(omega / 2**alpha)
+    return omega
 
 
 # }}}
