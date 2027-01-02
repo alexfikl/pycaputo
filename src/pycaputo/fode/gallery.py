@@ -385,7 +385,7 @@ class Duffing(Function):
     def source_jac(
         self, t: float, y: Array1D[np.floating[Any]]
     ) -> Array2D[np.floating[Any]]:
-        return np.array([[0, 1], [1 - 3 * y[0], -self.alpha]])
+        return np.array([[0, 1], [1 - 3 * y[0] ** 2, -self.alpha]])
 
 
 # }}}
@@ -1725,7 +1725,7 @@ class MaChen(Function):
     ) -> Array2D[np.floating[Any]]:
         return np.array([
             [y[1] - self.a, y[0], 1.0],
-            [2.0 * y[0], -self.b, 0.0],
+            [-2.0 * y[0], -self.b, 0.0],
             [-1.0, 0.0, -self.c],
         ])
 

@@ -11,10 +11,12 @@ import numpy as np
 import pytest
 
 from pycaputo.derivatives import CaputoDerivative
+from pycaputo.fode import gallery
 from pycaputo.utils import get_environ_bool, set_recommended_matplotlib
 
 if TYPE_CHECKING:
     from pycaputo.controller import Controller
+    from pycaputo.fode.special import Function
     from pycaputo.history import History, HistoryView
     from pycaputo.typing import Array1D, Array2D
 
@@ -567,6 +569,116 @@ def test_fixed_controller_doubling() -> None:
     _check_fixed_controller_evolution(c1, c1.dt, rtol=5.0e-11)
 
     assert c1.nsteps == 2 * c0.nsteps
+
+
+# }}}
+
+# {{{ test_gallery_jacobian
+
+# NOTE: these mostly use the parameters from `examples/gallery`
+GALLERY_SYSTEMS = [
+    (gallery.Arneodo(beta=(-5.5, 3.5, 0.8, -1.0)), 3),
+    (gallery.Brusselator(a=1.0, mu=4.0, amplitude=0.0, omega=0.0), 2),
+    (gallery.CellularNeuralNetwork3(p=(1.24, 1.1, 1.0), s=3.21, r=4.4), 3),
+    (gallery.Chen(a=35.0, b=3.0, c=28.0), 3),
+    (gallery.Chua(alpha=10.725, beta=10.593, gamma=0.268, m=(-1.1726, -0.7872)), 3),
+    (gallery.Duffing(alpha=0.15, amplitude=0.3, omega=1.0), 2),
+    (gallery.FitzHughNagumo(current=1.24567, r=0.08, c=0.7, d=0.8), 2),
+    (
+        gallery.FitzHughRinzel(gallery.FitzHughRinzelParameter.from_name("MondalSetI")),
+        3,
+    ),
+    (gallery.GenesioTesi(beta=(1.1, 1.1, 0.45, 1.0)), 3),
+    (gallery.HindmarshRose2(current=3.25, a=1.0, b=3.0, c=1.0, d=5.0), 2),
+    (
+        gallery.HindmarshRose3(
+            current=3.25, a=1.0, b=3.0, c=1.0, d=5.0, epsilon=0.005, s=4.0, x0=-1.6
+        ),
+        3,
+    ),
+    (
+        gallery.HindmarshRose4(
+            current=3.2,
+            a=1.0,
+            b=3.0,
+            c=1.0,
+            d=5.0,
+            e=1 / 80,
+            f=0.88,
+            g=0.9,
+            h=0.002,
+            epsilon=0.005,
+            s=4.0,
+            p=1.0,
+            x0=-1.6,
+        ),
+        4,
+    ),
+    (
+        gallery.HodgkinHuxley(
+            gallery.StandardHodgkinHuxleyParameter.from_name("NagyFigure4")
+        ),
+        4,
+    ),
+    (gallery.Labyrinth(b=0.1), 3),
+    (gallery.Liu(a=1.0, b=2.5, c=5.0, e=1.0, k=4.0, m=4.0), 3),
+    (gallery.Lorenz(sigma=10.0, rho=28.0, beta=8.0 / 3.0), 3),
+    (gallery.Lorenz84(a=0.2, b=4.0, F=8.0, G=1.0), 3),
+    (gallery.LotkaVolterra2(alpha=2.0, beta=1.25, gamma=1.5, delta=0.75, r=0.5), 2),
+    (gallery.LotkaVolterra3(a=1.0, b=1.0, c=1.0, d=1.0, e=2.0, p=3.0, s=2.7), 3),
+    (gallery.Lu(a=36.0, b=3.0, c=20.0), 3),
+    (gallery.MaChen(a=1.0, b=0.1, c=1.0), 3),
+    (
+        gallery.MorrisLecar(
+            gallery.StandardMorrisLecarParameter(
+                C=1.0,
+                g_L=0.5,
+                g_Ca=1.36,
+                g_K=2.0,
+                v_L=-0.5,
+                v_Ca=1.0,
+                v_K=-0.725,
+                epsilon=0.003,
+                v_0=0.1,
+                phi=1.0 / 3.0,
+                vinf=(-0.01, 0.15, 0.1, 0.16),
+            )
+        ),
+        3,
+    ),
+    (gallery.NewtonLeipnik(a=0.4, b=0.175), 3),
+    (gallery.Qi(a=35.0, b=8.0 / 3.0, c=80.0), 3),
+    (gallery.Rossler(a=0.5, b=0.2, c=10.0), 3),
+    (gallery.VanDerPol(mu=1.0, amplitude=0.0, omega=0.0), 2),
+    (gallery.Volta(a=19.0, b=11.0, c=0.73), 3),
+]
+
+
+@pytest.mark.parametrize(
+    ("func", "n"),
+    [pytest.param(f, n, id=type(f).__name__) for f, n in GALLERY_SYSTEMS],
+)
+def test_gallery_jacobian(func: Function, n: int) -> None:
+    """
+    Test that the Jacobians in :mod:`pycaputo.fode.gallery` match finite differences.
+    """
+    rng = np.random.default_rng(seed=42)
+
+    t = 0.3
+    eps = 1.0e-5
+
+    for _ in range(8):
+        y = rng.uniform(-2.0, 2.0, size=n)
+        jac = func.source_jac(t, y)
+        jac_fd = np.stack(
+            [
+                (func.source(t, y + dy) - func.source(t, y - dy)) / (2.0 * eps)
+                for dy in eps * np.eye(n)
+            ],
+            axis=1,
+        )
+
+        np.testing.assert_allclose(jac, jac_fd, rtol=1.0e-6, atol=1.0e-6)
 
 
 # }}}

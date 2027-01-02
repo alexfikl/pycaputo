@@ -21,6 +21,8 @@ Fixes
 ^^^^^
 
 * Fix the history term for ``AtanganaSeda`` methods.
+* Fix the Jacobians of the :class:`~pycaputo.fode.gallery.Duffing` and
+  :class:`~pycaputo.fode.gallery.MaChen` systems.
 * Clarify that the PEC method is first-order for the fractional case
   (unlike the integer case).
 * Clarify that the L2 method is first-order as well. Only the L2C method
