@@ -20,13 +20,13 @@ if ENABLE_VISUAL:
     set_recommended_matplotlib()
 
 
-# {{{ test_lmm_starting_weights
+# {{{ test_diethelm_starting_weights
 
 
 @pytest.mark.parametrize("name", ["diethelm", "lubich"])
 @pytest.mark.parametrize("order", [1, 2, 3, 4, 5, 6])
 @pytest.mark.parametrize("alpha", [0.5, 0.9, 1.75])
-def test_lmm_starting_weights_shape(name: str, order: int, alpha: float) -> None:
+def test_diethelm_starting_weights_shape(name: str, order: int, alpha: float) -> None:
     import pycaputo.lmm_weights as lmm
 
     if name == "diethelm":
@@ -39,7 +39,7 @@ def test_lmm_starting_weights_shape(name: str, order: int, alpha: float) -> None
     npoints = 128
     w = lmm.lubich_bdf_weights(alpha, order, npoints)
 
-    for k, ws in lmm.lmm_starting_weights(w, sigma, alpha):
+    for k, ws in lmm.diethelm_starting_weights(w, sigma, alpha):
         assert k >= sigma.size
         assert ws.shape == sigma.shape
         assert np.all(np.isfinite(ws))
@@ -47,7 +47,7 @@ def test_lmm_starting_weights_shape(name: str, order: int, alpha: float) -> None
 
 @pytest.mark.parametrize("order", [1, 2, 3, 4])
 @pytest.mark.parametrize("alpha", [0.5, 1.75])
-def test_lmm_starting_weights_exactness(order: int, alpha: float) -> None:
+def test_diethelm_starting_weights_exactness(order: int, alpha: float) -> None:
     from scipy.special import gamma
 
     import pycaputo.lmm_weights as lmm
@@ -57,7 +57,7 @@ def test_lmm_starting_weights_exactness(order: int, alpha: float) -> None:
     w = lmm.lubich_bdf_weights(alpha, order, npoints)
     start = np.arange(sigma.size, dtype=float)
 
-    for n, ws in lmm.lmm_starting_weights(w, sigma, alpha):
+    for n, ws in lmm.diethelm_starting_weights(w, sigma, alpha):
         assert n >= sigma.size
         assert ws.shape == sigma.shape
         assert np.all(np.isfinite(ws))
@@ -72,12 +72,12 @@ def test_lmm_starting_weights_exactness(order: int, alpha: float) -> None:
         np.testing.assert_allclose(jw + corr, exact, rtol=tol, atol=tol)
 
 
-def test_lmm_starting_weights_negative_sigma() -> None:
+def test_diethelm_starting_weights_negative_sigma() -> None:
     import pycaputo.lmm_weights as lmm
 
     w = lmm.lubich_bdf_weights(0.5, 2, 16)
     with pytest.raises(ValueError, match="negative starting powers"):
-        for _ in lmm.lmm_starting_weights(w, np.array([-0.5, 1.0]), 0.5):
+        for _ in lmm.diethelm_starting_weights(w, np.array([-0.5, 1.0]), 0.5):
             pass
 
 

@@ -21,10 +21,48 @@ if TYPE_CHECKING:
 
     from pycaputo.typing import Array1D, Array2D
 
-# {{{ FLMM: Starting Weights
+
+# {{{ diethelm_starting_weights
 
 
-def lmm_starting_weights(
+def diethelm_starting_powers(
+    order: int, alpha: float, *, dtype: DTypeLike | None = None
+) -> Array1D[np.floating[Any]]:
+    r"""Generate monomial powers for the starting weights from [Diethelm2006]_.
+
+    The proposed starting weights are given in Section 3.1 from [Diethelm2006]_ as
+
+    .. math::
+
+        \sigma \in \{i + \alpha j \mid i, j \ge 0, i + \alpha j \le p - 1 \},
+
+    where :math:`p` is the desired order. For certain values of :math:`\alpha`,
+    these monomials can repeat, e.g. for :math:`\alpha = 0.1` we get the same
+    value for :math:`(i, j) = (1, 0)` and :math:`(i, j) = (0, 10)`. This function
+    returns only unique powers.
+
+    Note that this is the same set of powers as in [Garrappa2015b]_.
+
+    :arg order: order of the LMM method.
+    :arg alpha: order of the fractional integral.
+    """
+    from math import floor
+
+    if dtype is None:
+        dtype = np.dtype(np.float64)
+
+    a = abs(alpha)
+    limit = order - 1
+    result = []
+
+    for i in range(order):
+        jmax = floor((limit - i) / a)
+        result.extend(i + a * j for j in range(jmax + 1))
+
+    return np.asarray(np.unique(result), dtype=dtype)
+
+
+def diethelm_starting_weights(
     w: Array1D[np.floating[Any]],
     sigma: Array1D[np.floating[Any]],
     alpha: float,
@@ -108,47 +146,10 @@ def lmm_starting_weights(
     return omega.T
 
 
-def diethelm_starting_powers(
-    order: int, alpha: float, *, dtype: DTypeLike | None = None
-) -> Array1D[np.floating[Any]]:
-    r"""Generate monomial powers for the starting weights from [Diethelm2006]_.
-
-    The proposed starting weights are given in Section 3.1 from [Diethelm2006]_ as
-
-    .. math::
-
-        \sigma \in \{i + \alpha j \mid i, j \ge 0, i + \alpha j \le p - 1 \},
-
-    where :math:`p` is the desired order. For certain values of :math:`\alpha`,
-    these monomials can repeat, e.g. for :math:`\alpha = 0.1` we get the same
-    value for :math:`(i, j) = (1, 0)` and :math:`(i, j) = (0, 10)`. This function
-    returns only unique powers.
-
-    Note that this is the same set of powers as in [Garrappa2015b]_.
-
-    :arg order: order of the LMM method.
-    :arg alpha: order of the fractional integral.
-    """
-    from math import floor
-
-    if dtype is None:
-        dtype = np.dtype(np.float64)
-
-    a = abs(alpha)
-    limit = order - 1
-    result = []
-
-    for i in range(order):
-        jmax = floor((limit - i) / a)
-        result.extend(i + a * j for j in range(jmax + 1))
-
-    return np.asarray(np.unique(result), dtype=dtype)
-
-
 # }}}
 
 
-# {{{ backward differentiation formulas
+# {{{ lubich_starting_weights
 
 
 def lubich_starting_powers(
@@ -265,6 +266,12 @@ def lubich_starting_weights(
     assert np.all(np.isfinite(omega))
 
     return omega.T
+
+
+# }}}
+
+
+# {{{ lubich_bdf_weights
 
 
 def lubich_bdf_weights(alpha: float, order: int, n: int) -> Array1D[np.floating[Any]]:
