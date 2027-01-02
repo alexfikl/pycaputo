@@ -522,7 +522,7 @@ class BDF(RiemannLiouvilleMethod):
 
     bdf_order: int
     """The order of the convolution quadrature method. Only orders up to 6 are
-    currently supported, see :func:`~pycaputo.generating_functions.lubich_bdf_weights`
+    currently supported, see :func:`~pycaputo.lmm_weights.lubich_bdf_weights`
     for additional details.
     """
 
@@ -590,7 +590,7 @@ def _quad_rl_bdf(
 
     from scipy.signal import fftconvolve
 
-    from pycaputo.generating_functions import (
+    from pycaputo.lmm_weights import (
         lubich_bdf_weights,
         lubich_starting_powers,
         lubich_starting_weights,

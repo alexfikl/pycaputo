@@ -10,7 +10,7 @@ or move to a separate library.
     :caption: Table of Contents
 
     misc_finite_difference
-    misc_generating_functions
+    misc_lmm_weights
     misc_grids
     misc_interpolation
     misc_jacobi

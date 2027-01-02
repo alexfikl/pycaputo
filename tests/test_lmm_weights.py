@@ -27,7 +27,7 @@ if ENABLE_VISUAL:
 @pytest.mark.parametrize("order", [1, 2, 3, 4, 5, 6])
 @pytest.mark.parametrize("alpha", [0.5, 0.9, 1.75])
 def test_lmm_starting_weights_shape(name: str, order: int, alpha: float) -> None:
-    import pycaputo.generating_functions as lmm
+    import pycaputo.lmm_weights as lmm
 
     if name == "diethelm":
         sigma = lmm.diethelm_starting_powers(order, alpha)
@@ -53,7 +53,7 @@ def test_lmm_starting_weights_exactness(
 ) -> None:
     from scipy.special import gamma
 
-    import pycaputo.generating_functions as lmm
+    import pycaputo.lmm_weights as lmm
 
     npoints = 32
     sigma = lmm.lubich_starting_powers(order, alpha)
@@ -76,7 +76,7 @@ def test_lmm_starting_weights_exactness(
 
 
 def test_lmm_starting_weights_negative_sigma() -> None:
-    import pycaputo.generating_functions as lmm
+    import pycaputo.lmm_weights as lmm
 
     w = lmm.lubich_bdf_weights(0.5, 2, 16)
     with pytest.raises(ValueError, match="negative starting powers"):
@@ -91,14 +91,14 @@ def test_lmm_starting_weights_negative_sigma() -> None:
 
 
 def test_diethelm_starting_powers() -> None:
-    from pycaputo.generating_functions import diethelm_starting_powers
+    from pycaputo.lmm_weights import diethelm_starting_powers
 
     sigma = diethelm_starting_powers(2, 0.25)
     np.testing.assert_allclose(sigma, [0.0, 0.25, 0.5, 0.75, 1.0], atol=1e-12)
 
 
 def test_lubich_starting_powers() -> None:
-    from pycaputo.generating_functions import lubich_starting_powers
+    from pycaputo.lmm_weights import lubich_starting_powers
 
     np.testing.assert_allclose(lubich_starting_powers(2, 0.5), [0.0, 1.0])
     np.testing.assert_allclose(lubich_starting_powers(2, 1.0), [0.0, 1.0])
