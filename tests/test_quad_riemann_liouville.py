@@ -67,6 +67,8 @@ def qf_test(
         ("BDF4", "uniform"),
         ("BDF5", "uniform"),
         ("BDF6", "uniform"),
+        ("TrapezoidalConvolution", "uniform"),
+        ("NewtonGregory", "uniform"),
     ],
 )
 @pytest.mark.parametrize("alpha", [0.1, 0.5, 1.25, 2.5, 7.75])
@@ -83,12 +85,23 @@ def test_riemann_liouville_quad(
     from pycaputo.grid import make_points_from_name
     from pycaputo.utils import EOCRecorder, savefig
 
+    if alpha < 0.2 and name in {"TrapezoidalConvolution", "NewtonGregory"}:
+        pytest.skip(
+            f"{name!r} has ill-conditioned starting weights for alpha = {alpha}"
+        )
+
     meth: riemann_liouville.RiemannLiouvilleMethod
     if name == "Rectangular":
         meth = riemann_liouville.Rectangular(-alpha, theta=0.5)
         order = min(2.0, 1 + alpha) if math.isclose(meth.theta, 0.5) else 1.0
     elif name == "Trapezoidal":
         meth = riemann_liouville.Trapezoidal(-alpha)
+        order = 2.0
+    elif name == "TrapezoidalConvolution":
+        meth = riemann_liouville.TrapezoidalConvolution(-alpha)
+        order = 2.0
+    elif name == "NewtonGregory":
+        meth = riemann_liouville.NewtonGregory(-alpha)
         order = 2.0
     elif name == "Simpson":
         meth = riemann_liouville.Simpson(-alpha)
